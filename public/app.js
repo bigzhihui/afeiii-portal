@@ -55,7 +55,7 @@ more.addEventListener("click", () => {
   limit += pageSize;
   filter(false);
   const matches = search(entries, input.value.trim(), { category, site: siteSelect.value });
-  nodes.get(matches[previousLimit]?.id)?.focus();
+  nodes.get(matches[previousLimit]?.id)?.querySelector(".tool-link").focus();
 });
 function reset() {
   input.value = "";
@@ -72,7 +72,7 @@ input.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     event.preventDefault();
     const first = search(entries, input.value.trim(), { category, site: siteSelect.value })[0];
-    if (first) { nodes.get(first.id).scrollIntoView({ block: "center" }); nodes.get(first.id).focus(); }
+    if (first) { nodes.get(first.id).scrollIntoView({ block: "center" }); nodes.get(first.id).querySelector(".tool-link").focus(); }
   }
   if (event.key === "Escape") { input.value = ""; filter(); }
 });

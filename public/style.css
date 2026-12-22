@@ -287,6 +287,11 @@ h1 {
   font-size: 16px;
   font-weight: 650;
 }
+.site-task {
+  display: block;
+  margin: 10px 0;
+  font-size: 15px;
+}
 .site-link-note {
   display: block;
   color: var(--muted);
@@ -415,8 +420,22 @@ h1 {
 }
 .guide-card-end {
   margin-top: auto;
-  padding-top: 15px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  font-size: 14px;
+}
+.guide-card-end a {
+  padding: 7px 0;
+}
+.guide-card-end a,
+.guide-index .guide-intro a,
+.guide-card h2 a:hover {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .guide-index {
   margin: 38px 0 72px;

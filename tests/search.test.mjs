@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { guides } from "../scripts/guides.mjs";
 import { search, normalize } from "../public/search.mjs";
 import { validateCatalog, renderCatalog } from "../scripts/catalog.mjs";
 
@@ -53,4 +54,48 @@ test("static results are available without JavaScript and text cannot inject mar
   assert.ok(!html.includes('<img src=x'));
   assert.equal([...html.matchAll(/class="catalog-item"/g)].length, entries.length);
   assert.ok(html.includes("\\u003cimg"));
+});
+
+test("renamed tools can still be found by their previous display names", async () => {
+  const legacy = JSON.parse(await readFile(new URL("../data/legacy-names.json", import.meta.url), "utf8"));
+  for (const [id, name] of Object.entries(legacy)) {
+    assert.ok(search(entries, name).some(e => e.id === id), name);
+  }
+});
+
+test("full questions from both navigation surfaces find their guide", () => {
+  for (const guide of guides) {
+    for (const query of [guide.question, ...Object.values(guide.relatedTools)]) {
+      assert.equal(search(entries, query)[0]?.id, `guide:${guide.slug}`, query);
+    }
+  }
+});
+
+test("format searches respect direction and input-only formats", () => {
+  for (const [query, id] of Object.entries({
+    "PNG 转 JPG": "convert:image", "png → jpeg": "convert:image", "HEIC to JPG": "convert:image",
+    "PDF 转 Word": "pdf:pdf-to-word", "PDF转DOCX": "pdf:pdf-to-word", "PDF to PNG": "pdf:pdf-to-png",
+    "MP4 转 WebM": "convert:video", "WAV转MP3": "convert:audio",
+    "DOCX转Markdown": "convert:document", "CSV 转 DOCX": "convert:document",
+    "JSON转YAML": "tools:json-to-yaml-converter",
+  })) assert.equal(search(entries, query)[0]?.id, id, query);
+  for (const query of ["Word转PDF", "word to PDF", "DOCX → PDF", "PNG转HEIC", "DOCX转CSV"]) {
+    assert.deepEqual(search(entries, query).map(e => e.id), [], query);
+  }
+  assert.ok(!search(entries, "JPG 转 PDF").some(e => e.id === "pdf:pdf-to-jpg"));
+});
+
+test("direct utilities rank ahead of guides and site directories", () => {
+  assert.equal(entries.length, 235);
+  for (const [name, path] of [["图片", "image"], ["音频", "audio"], ["视频", "video"], ["文档", "document"]]) {
+    assert.equal(search(entries, name + "格式转换")[0]?.url, `https://convert.afeiii.com/${path}/`);
+  }
+  for (const q of ["ATS", "ATS 简历检查", "简历检查器"]) {
+    const result = search(entries, q)[0];
+    assert.equal(result?.url, "https://resume.afeiii.com/ats-checker", q);
+    assert.equal(result.kind, "tool");
+  }
+  for (const [q, id] of [["DNS查询", "dns"], ["HTTP 响应头", "headers"], ["HSTS 检查", "hsts"]]) {
+    assert.equal(search(entries, q)[0]?.id, "check:" + id);
+  }
 });
