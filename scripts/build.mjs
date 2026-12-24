@@ -49,11 +49,11 @@ const beacon = token
   : "";
 // 更新对应页面的正文或主要入口时维护日期，构建时间不参与计算。
 const modified = new Map([
-  ["/", "2026-12-22"],
+  ["/", "2026-12-23"],
   ["/about/", "2026-12-22"],
-  ["/privacy/", "2026-12-22"],
+  ["/privacy/", "2026-12-23"],
   ["/terms/", "2026-12-22"],
-  ["/guides/", "2026-12-22"],
+  ["/guides/", "2026-12-23"],
   ...guides.map(g => [g.path, g.modified]),
 ]);
 function page(title, description, path, body, script = false, article = null) {
@@ -170,6 +170,20 @@ const articles = {
         '开启后发送站点、工具、随机操作编号和开始、成功、失败、触发下载等阶段，不包含文件名、文件内容、搜索词、检测目标或私有网址，不使用用户标识或会话回放。去重摘要保留 24 小时，按北京时间汇总的次数最多保留 90 天。触发下载不代表文件已保存，操作次数也不能用作人数。',
       ],
       [
+        "广告、Cookie 与选择权",
+        '十三月主站和五个工具子站目前均未接入 Google AdSense，使用工具不需要同意广告。下文说明将来启用广告时的选择。访问统计、可选的匿名操作统计和广告是三件独立的事，开启操作统计不会授权广告。',
+        "",
+        "advertising",
+      ],
+      [
+        "如果将来展示 Google 广告",
+        '届时会在启用前更新相关页面的说明。Google 和其他第三方广告供应商可能接收 IP 地址、浏览器信息、所在页面网址和广告互动信息，使用 Cookie 或类似标识符投放广告、控制展示频率、衡量效果和防止欺诈。个性化广告可能参考你此前访问本站或其他网站的记录。非个性化广告也可能使用 Cookie。<a href="https://policies.google.com/technologies/partner-sites">了解 Google 如何使用合作伙伴网站的数据</a>。',
+      ],
+      [
+        "怎样管理广告偏好",
+        '你可以在 <a href="https://myadcenter.google.com/">Google 我的广告中心</a>关闭个性化广告，也可以在浏览器中限制或清除 Cookie。如果将来在需要征求同意的地区启用广告，我们会提供站内隐私选项，供你拒绝或撤回同意。Google 账号设置与站内同意选择分别管理。我们不会把工具输入、文件及文件名、检测目标、简历或反馈内容用作广告参数。',
+      ],
+      [
         "访问统计",
         token
           ? "主站已启用 Cloudflare Web Analytics，用于了解页面访问、来源与加载性能，不上传待处理文件，不使用统计 Cookie 或跨站广告标识。浏览器与 Cloudflare 会处理必要的请求信息。统计只能反映收到的浏览器事件，不能代表真实人数或任务完成量。"
@@ -237,7 +251,7 @@ for (const [key, a] of Object.entries(articles)) {
 await mkdir("dist/guides", { recursive: true });
 await writeFile(
   "dist/guides/index.html",
-  page("工具使用指南｜PDF 压缩后变大、图片透明背景与 JSON 报错排查", "按问题直达教程步骤。用样例检查图片透明度、PDF 体积和 JSON 语法，核对简历导出后的分页，按 DNS、证书和 HTTP 的顺序排查网站访问问题。", "/guides/", guideIndex()),
+  page("工具使用指南｜PDF、图片、表格、视频与文档常见问题", "十篇实测指南，附操作截图和可下载的样例。排查 PDF 无法复制、图片超过 200 KB、CSV 乱码、视频无声、Word 分页、JSON 报错、简历导出和网站访问问题。", "/guides/", guideIndex()),
 );
 for (const guide of guides) {
   await mkdir(`dist/guides/${guide.slug}`, { recursive: true });

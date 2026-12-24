@@ -7,6 +7,16 @@ import { validateCatalog, renderCatalog } from "../scripts/catalog.mjs";
 
 const catalog = JSON.parse(await readFile(new URL("../data/tool-catalog.json", import.meta.url), "utf8"));
 const entries = catalog.entries;
+test("PDF search explains destructive changes and the required JSON source", () => {
+  for (const term of ["删除批注", "移除注释"]) {
+    const [result] = search(entries, term);
+    assert.equal(result?.id, "pdf:remove-annotations");
+    assert.match(result.description, /签名.*表单.*保留原件/);
+  }
+  const [restore] = search(entries, "JSON 转 PDF");
+  assert.equal(restore.id, "pdf:json-to-pdf");
+  assert.match(restore.description, /PDF 转 JSON.*专用.*ZIP/);
+});
 test("Chinese aliases, English names and full-width inputs find the actual tool first", () => {
   for (const query of ["PDF压缩", "缩小PDF", "Ｃｏｍｐｒｅｓｓ ＰＤＦ", "compress pdf"]) assert.equal(search(entries, query)[0].id, "pdf:compress-pdf");
   for (const query of ["JSON对比", "比较JSON", "json diff"]) assert.equal(search(entries, query)[0].id, "tools:json-diff");
@@ -32,7 +42,7 @@ test("empty query covers all records and combined filters never leak other sites
 test("catalog includes registered routes, enabled checks and all public guides", () => {
   validateCatalog(catalog);
   for (const id of ["tools:xml-to-json", "pdf:pdf-workflow", "pdf:pdf-multi-tool", "check:dns", "check:ssl", "check:seo", "convert:video"]) assert.ok(entries.some((e) => e.id === id), id);
-  assert.equal(entries.filter((e) => e.kind === "guide").length, 5);
+  assert.equal(entries.filter((e) => e.kind === "guide").length, 10);
   assert.equal(entries.find((e) => e.id === "pdf:bookmark").url, "https://pdf.afeiii.com/bookmark");
   assert.equal(entries.find((e) => e.id === "pdf:compress-pdf").url, "https://pdf.afeiii.com/zh/compress-pdf");
   for (const slug of catalog.excludedPdf) assert.ok(!entries.some((e) => e.site === "pdf" && e.id === `pdf:${slug}`));
@@ -86,7 +96,7 @@ test("format searches respect direction and input-only formats", () => {
 });
 
 test("direct utilities rank ahead of guides and site directories", () => {
-  assert.equal(entries.length, 235);
+  assert.equal(entries.length, 239);
   for (const [name, path] of [["图片", "image"], ["音频", "audio"], ["视频", "video"], ["文档", "document"]]) {
     assert.equal(search(entries, name + "格式转换")[0]?.url, `https://convert.afeiii.com/${path}/`);
   }

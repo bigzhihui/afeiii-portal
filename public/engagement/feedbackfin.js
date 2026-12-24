@@ -27,7 +27,7 @@
       const slug = path.split("/").at(-1);
       return Object.hasOwn(catalog[site], slug) ? slug : "home";
     }
-    const slug = path.slice(1);
+    const slug = site === "portal" && path.startsWith("/guides/") ? path.slice(8) : path.slice(1);
     return Object.hasOwn(catalog[site], slug) ? slug : "home";
   }
   async function post(channel, payload) {

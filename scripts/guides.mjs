@@ -1,3 +1,5 @@
+import { practicalGuides } from "./guide-cases.mjs";
+
 const published = "2026-10-19";
 
 function figure(name, alt, caption) {
@@ -15,7 +17,8 @@ function faq(items) {
 export const guides = [
   {
     slug: "image-format-conversion",
-    modified: "2026-12-22",
+    finding: "同一张图转成 WebP 留住了透明区域，转成 JPG 后四角变白。",
+    modified: "2026-12-23",
     relatedTools: {"convert:image": "透明图片该选哪种格式？"},
     title: "JPG、PNG、WebP 怎么选？图片格式转换指南",
     shortTitle: "把图片转成合适的格式",
@@ -26,7 +29,7 @@ export const guides = [
     searchTerms: ["透明背景变黑", "图片透明背景", "JPG 背景变白", "PNG 转 JPG 背景变黑"],
     tool: "十三月格式转换",
     toolUrl: "https://convert.afeiii.com/image/",
-    contents: [["choose", "选哪种格式"], ["steps", "转换步骤"], ["check", "检查下载结果"], ["faq", "常见问题"]],
+    contents: [["choose", "选哪种格式"], ["steps", "转换步骤"], ["quality", "照片和小字对比"], ["check", "检查下载结果"], ["faq", "常见问题"]],
     body: `
 <section id="choose"><h2>先按用途选格式</h2><p>格式转换适合解决“接收方不支持这个格式”一类问题。先查看对方要求的扩展名、尺寸和文件大小，再决定目标格式。</p><div class="guide-table"><table><caption>三种常见静态图片格式</caption><thead><tr><th scope="col">格式</th><th scope="col">适合什么</th><th scope="col">需要留意</th></tr></thead><tbody><tr><th scope="row">JPG / JPEG</th><td>照片，以及要求 JPG 的提交页面</td><td>有损压缩，不支持透明背景</td></tr><tr><th scope="row">PNG</th><td>透明图标、界面截图、文字边缘</td><td>无损编码；照片类内容的文件可能较大</td></tr><tr><th scope="row">WebP</th><td>支持 WebP 的网页与应用</td><td>支持透明、有损与无损编码；先确认接收方兼容</td></tr></tbody></table></div><p>这些是格式本身的特点。本站具体可转换的范围见<a href="https://convert.afeiii.com/formats/">支持范围与实测结果</a>；列表中的每一种格式组合并未全部验证。</p></section>
 <section id="steps"><h2>跟着样例：PNG 转 WebP</h2><p>可以先下载这张 <a href="/guides/examples/sample-transparent.png" download>480 × 320 透明 PNG 样例</a>。它只含演示图形与文字，不含个人信息。</p><ol class="guide-steps"><li>打开<a href="https://convert.afeiii.com/image/">图片格式转换</a>，点“PNG → WebP”再选样例。文件卡片会预选 <code>.webp</code>。</li>
@@ -42,8 +45,17 @@ ${screenshot("image-done", 810, 370, "样例卡片显示 .webp，右下角下载
 <tr><th scope="row">JPG</th><td>8,922</td><td>0</td><td>白色</td></tr>
 </tbody></table></div>
 <p>这张图只有大块纯色和少量文字，WebP 比原图小约 38%。换成相机拍的照片，大小排序完全可能不同。若上传框要求宽度不超过 400 像素，这三份文件都过不了，需要先缩放尺寸。</p>
-<h3>白底和透明底怎么看出来？</h3><p>把图放到一张深色幻灯片上。左上角能透出幻灯片底色，才说明那里是透明的。若已经得到一张白底 JPG，把它转回 PNG 也只会留下白底。重新找出透明原图，再按接收方支持的格式导出。</p></section>
-<section id="check"><h2>下载后检查三个地方</h2><ul><li><strong>像素尺寸：</strong>本页样例应仍为 480 × 320。改变格式不等于改变分辨率，也不会自动满足证件照或平台尺寸要求。</li><li><strong>背景：</strong>转 WebP 后检查透明区域；转 JPG 后透明区域会变成不透明背景。底色是否符合要求，需要打开输出文件确认。</li><li><strong>体积与细节：</strong>比较字边、细线、颜色和文件大小。转换后可能变大；已经丢失的细节不会因为转成 PNG 而恢复。</li></ul><aside class="guide-note"><strong>文件在哪处理？</strong><p>图片在当前浏览器中转换，本站不提供文件上传或远程转换后端。网页和引擎资源仍需联网下载；大图与批量处理会占用设备内存。</p></aside></section>
+<h3>白底和透明底怎么看出来？</h3><p>把图放到一张深色幻灯片上。左上角能透出幻灯片底色，才说明那里是透明的。若已经得到一张白底 JPG，把它转回 PNG 也只会留下白底。重新找出透明原图，再按接收方支持的格式导出。</p>
+${screenshot("image-background", 960, 370, "同一张样例放在深蓝色背景上，透明 PNG 的四角透出底色，铺白导出的 JPG 四周为白色", "用同一份 PNG 在浏览器模拟铺白导出。看矩形外的四个角，深色底上差别最明显。")}</section>
+<section id="quality"><h2>照片能压到 20 KB，小字表格也值得这样压吗？</h2>
+<p>假设上传上限是 20,000 字节。我把<a href="https://science.nasa.gov/resource/the-blue-marble/">NASA 阿波罗 17 号拍摄的地球照片</a>等比缩到 320 像素高，两侧补黑；又画了一张含 8 行金额和状态的表格，字号 13 像素。两块画布都是 480 × 320。</p>
+<div class="guide-table"><table><caption>同一画布分别导出三次，单位为字节</caption><thead><tr><th scope="col">画面</th><th scope="col">PNG</th><th scope="col">JPG 0.65</th><th scope="col">JPG 0.92</th></tr></thead><tbody>
+<tr><th scope="row">地球照片</th><td>117,637</td><td>13,592</td><td>25,707</td></tr>
+<tr><th scope="row">小字表格</th><td>43,021</td><td>19,559</td><td>35,286</td></tr></tbody></table></div>
+${screenshot("image-compare", 960, 564, "第一行对比地球照片，第二行对比小字表格，从左至右为 PNG 和两档 JPG", "桌面 Chrome 的对照截图。左列是重新导出的 PNG，字节数不代表 NASA 原始照片的大小。")}
+<p>两张图都只有 0.65 档满足这个上限。照片用于小缩略图时，先看云层和海岸线；表格要拿去核对金额，我会先看第一行的 12.08 和最后一行的 19.08，尤其是小数点。如果字边发虚，宁可裁掉无关区域再试，也别把同一份 JPG 反复转存。</p>
+<p>这组对照单独用了 Chrome 的 <code>canvas.toBlob</code>。从同一画布分别导出 PNG 和 JPG，给 JPG 传入 0.65、0.92 两个质量参数。它们不是站内转换页的档位，也不表示文件会缩小相应的百分比。浏览器版本、字体和画面都会影响结果。</p></section>
+<section id="check"><h2>下载后检查三个地方</h2><ul><li><strong>像素尺寸：</strong>上方透明图样例应仍为 480 × 320。改变格式不等于改变分辨率，也不会自动满足证件照或平台尺寸要求。</li><li><strong>背景：</strong>转 WebP 后检查透明区域；转 JPG 后透明区域会变成不透明背景。底色是否符合要求，需要打开输出文件确认。</li><li><strong>体积与细节：</strong>比较字边、细线、颜色和文件大小。转换后可能变大；已经丢失的细节不会因为转成 PNG 而恢复。</li></ul><aside class="guide-note"><strong>文件在哪处理？</strong><p>图片在当前浏览器中转换，本站不提供文件上传或远程转换后端。网页和引擎资源仍需联网下载；大图与批量处理会占用设备内存。</p></aside></section>
 <section id="faq"><h2>常见问题</h2>${faq([
       ["把 .png 后缀改成 .jpg 就可以了吗？", "不可以。修改文件名不会改变内部编码。请使用转换工具生成新文件，再检查能否打开。"],
       ["为什么转成 JPG 后背景变了？", "JPG 不支持透明通道。透明部分需要被填成不透明颜色，转换后的底色不一定符合你的用途；需要透明时优先保留 PNG，或使用支持透明的 WebP。"],
@@ -53,6 +65,7 @@ ${screenshot("image-done", 810, 370, "样例卡片显示 .webp，右下角下载
   },
   {
     slug: "merge-compress-pdf",
+    finding: "两页文字从 1,145 字节涨到 26,798 字节，文字也选不中了。",
     relatedTools: {"pdf:merge-pdf": "合并前怎么调整页序？", "pdf:compress-pdf": "为什么压缩后反而变大？"},
     modified: "2026-12-22",
     title: "PDF 怎么合并和压缩？顺序、清晰度与下载检查",
@@ -97,6 +110,7 @@ ${screenshot("pdf-strong", 916, 455, "Photon 强力档，转换为灰度未勾�
   },
   {
     slug: "json-formatting",
+    finding: "格式化能检查语法，却看不出订单号末位是否已经变了。",
     modified: "2026-12-22",
     relatedTools: {"tools:json-prettify": "JSON 格式错误怎么查？"},
     title: "JSON 怎么格式化？缩进、语法排查与数据注意事项",
@@ -147,6 +161,7 @@ ${screenshot("json-error", 640, 715, "city 和 n 之间缺逗号时，输入框�
   },
   {
     slug: "resume-create-export",
+    finding: "先检查分页，再用文字版和图片版对照，看哪些经历能被读出来。",
     relatedTools: {"resume:editor": "导出简历后要检查什么？"},
     modified: "2026-12-22",
     title: "在线简历怎么制作并导出 PDF？从建档到分享",
@@ -186,6 +201,7 @@ ${screenshot("resume-scan", 1180, 530, "同一份简历的图片版得 10 分，
   },
   {
     slug: "website-check-report",
+    finding: "同一篇指南，带 www 返回 301，去掉 www 返回 200。",
     modified: "2026-12-22",
     relatedTools: {"check:website": "怎么看 DNS 和证书结果？"},
     title: "网站检测报告怎么看？DNS、SSL、HTTP 与配置提醒",
@@ -219,12 +235,13 @@ ${screenshot("report", 600, 427, "带 www 的指南网址返回 301，跳转一�
       ["下载 JSON、在线查看和第三方工具有什么区别？", "下载 JSON 是把本次检测数据保存到本地；在线查看使用第三方 JSON Hero。下方工具卡片也会打开其他网站，部分会带入当前域名。选择外部服务前，请了解它的数据处理方式。"],
     ])}</section><section class="guide-sources"><h2>继续排查</h2><p>可查看<a href="https://check.afeiii.com/faq">检测站使用说明</a>，或在自己的环境修改后再次检测。本次实测的是两次状态检测和一次跳转链检测，均核对了下载的 JSON。综合报告截图沿用早前工具站测试。本次没有把报告发送给第三方。记录本次目标、检测时间、改动与复测结果，更容易确认问题发生在哪一步。</p></section>`,
   },
+  ...practicalGuides(screenshot, faq),
 ].map((guide) => ({ published, modified: published, ...guide, path: `/guides/${guide.slug}/` }));
 
 function guideCards() {
   return `<div class="guide-cards">${guides.map((g, i) => `
     <section class="guide-card">
-      <span class="guide-category">${g.category}<span aria-hidden="true">0${i + 1}</span></span>
+      <span class="guide-category">${g.category}<span aria-hidden="true">${String(i + 1).padStart(2, "0")}</span></span>
       <h2><a href="${g.path}">${g.question}</a></h2>
       <p>${g.summary}</p>
       <div class="guide-card-end">${g.contents.filter(([id]) => id !== "faq").map(([id, label]) =>
@@ -233,7 +250,14 @@ function guideCards() {
 }
 
 export function guideHomeSection() {
-  return `<nav class="guide-home" aria-label="常用指南"><a href="/guides/">使用指南 →</a>${guides.map(g => `<a href="${g.path}">${g.category}</a>`).join("")}</nav>`;
+  const cards = items => items.map(g => `<a href="${g.path}"><strong>${g.question}</strong><span>${g.finding}</span></a>`).join("");
+  return `<section class="guide-home" aria-labelledby="case-title">
+    <div class="case-heading"><h2 id="case-title">常见问题，实测解答</h2><a href="/guides/">全部指南 →</a></div>
+    <div class="case-list">${cards(guides.slice(-5))}</div>
+    <details><summary>更多案例 · 图片透明背景、PDF 压缩、JSON、简历和网站检测</summary>
+      <div class="case-list">${cards(guides.slice(0, -5))}</div>
+    </details>
+  </section>`;
 }
 
 export function guideIndex() {
@@ -242,7 +266,7 @@ export function guideIndex() {
     <h1>工具使用指南</h1>
     <p class="guide-intro">点问题标题读完整教程，或直接跳到卡住的那一步。只想找操作入口？<a href="/#tools">返回工具目录</a>。</p>
     ${guideCards()}
-    <aside class="guide-note"><strong>试用时，先给自己留一份原件</strong><p>图片和 PDF 教程提供了可下载的样例。换成自己的文件时，把结果另存为新文件，重新打开核对后再替换原件。调试 JSON 时请先移除令牌和个人信息。简历会保存在账号中，网站检测只填写有权检测的公开网址。<a href="/privacy/">查看数据处理说明</a></p></aside>
+    <aside class="guide-note"><strong>试用时，先给自己留一份原件</strong><p>图片、PDF、CSV、视频和 Word 教程都提供了可下载的样例。换成自己的文件时，把结果另存为新文件，重新打开核对后再替换原件。调试 JSON 时请先移除令牌和个人信息。简历会保存在账号中，网站检测只填写有权检测的公开网址。<a href="/privacy/">查看数据处理说明</a></p></aside>
   </section></main>`;
 }
 

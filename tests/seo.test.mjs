@@ -16,8 +16,8 @@ const origin = "https://afeiii.com";
 const paths = ["/", "/about/", "/privacy/", "/terms/", "/guides/", ...guides.map(g => g.path)];
 const home = read("index.html");
 
-test("ten canonical pages are crawlable and carry consistent modification dates", () => {
-  assert.equal(new Set(paths).size, 10);
+test("fifteen canonical pages are crawlable and carry consistent modification dates", () => {
+  assert.equal(new Set(paths).size, 15);
   assert.match(read("robots.txt"), /User-agent: \*\s+Allow: \/\s+Sitemap: https:\/\/afeiii\.com\/sitemap\.xml/);
   const urls = [...read("sitemap.xml").matchAll(/<url><loc>(.*?)<\/loc><lastmod>(.*?)<\/lastmod><\/url>/g)];
   assert.deepEqual(urls.map(m => m[1]).sort(), paths.map(path => origin + path).sort());
@@ -63,7 +63,7 @@ test("catalog retains all 18 enabled checks, seven categories and the general en
   }
 });
 
-test("Caddy only redirects the ten public index aliases, keeping queries", () => {
+test("Caddy only redirects the fifteen public index aliases, keeping queries", () => {
   const config = readFileSync("deploy/Caddyfile", "utf8");
   const pattern = new RegExp(config.match(/path_regexp portalIndex (\S+)/)?.[1] ?? "(?!)");
   for (const path of paths) {
@@ -161,4 +161,80 @@ test("home communicates where data goes and links to the image workspace", () =>
   assert.ok(!home.includes("上传图片并选择"));
   assert.ok(home.includes("ATS 检查无需登录"));
   assert.ok(home.includes("第三方翻译"));
+});
+
+test("advertising is conditional and disabled on every public page", () => {
+  const privacy = read("privacy/index.html");
+  for (const term of ['id="advertising"', "Google AdSense", "第三方", "Cookie", "撤回", "https://myadcenter.google.com/", "https://policies.google.com/technologies/partner-sites"]) {
+    assert.ok(privacy.includes(term), term);
+  }
+  for (const path of paths) {
+    assert.doesNotMatch(read(path.slice(1) + "index.html"), /adsbygoogle|google-adsense-account|ca-pub-\d+|googlesyndication\.com/i);
+  }
+});
+
+test("future placement review lists only the five previously reviewed guides", () => {
+  const scope = readFileSync("AD-PLACEMENT.md", "utf8");
+  const candidates = [...scope.matchAll(/^- (\/\S+)/gm)].map(match => match[1]);
+  assert.equal(candidates.length, 5);
+  assert.deepEqual(candidates.sort(), [
+    "/guides/image-format-conversion/", "/guides/merge-compress-pdf/", "/guides/json-formatting/",
+    "/guides/resume-create-export/", "/guides/website-check-report/",
+  ].sort());
+});
+
+test("home offers case findings before tools and omits retired features", () => {
+  assert.doesNotMatch(home, /remove-restrictions|移除限制/);
+  const section = home.slice(home.indexOf('class="guide-home"'), home.indexOf('id="tools"'));
+  for (const g of guides) assert.ok(section.includes(g.question), g.slug);
+  assert.match(section, /26,798/);
+});
+test("image comparison includes a photo, interface text and quality controls", () => {
+  const article = read("guides/image-format-conversion/index.html");
+  for (const term of ["NASA", "小字", "0.65", "0.92", "image-compare.png"]) assert.ok(article.includes(term), term);
+});
+
+test("five practical guides ship real examples, results and screenshots", () => {
+  const cases = [
+    ["pdf-text-ocr", "PDF 无法复制", ["text-layer.pdf", "scan-layer.pdf", "ocr-result.pdf"]],
+    ["image-under-200kb", "图片压到200KB", ["earth-1280.png", "earth-q80.jpg"]],
+    ["excel-csv-encoding", "CSV 乱码", ["orders-utf8.csv", "orders-bom.csv"]],
+    ["mp4-no-sound", "MP4 没声音", ["video-only.mp4", "silent-track.mp4", "tone.mp4"]],
+    ["word-pdf-layout", "Word 转 PDF 排版变了", ["page-break.docx", "page-break.pdf", "page-fixed.pdf"]],
+  ];
+  const { entries } = JSON.parse(readFileSync("data/tool-catalog.json", "utf8"));
+  for (const [slug, query, files] of cases) {
+    const html = read("guides/" + slug + "/index.html");
+    assert.equal(search(entries, query)[0]?.id, "guide:" + slug, query);
+    for (const file of files) {
+      assert.ok(html.includes('href="/guides/examples/' + file + '" download'), file);
+      const sample = readFileSync(join(root, "dist/guides/examples", file));
+      assert.deepEqual(sample, readFileSync(join("public/guides/examples", file)));
+      if (!file.endsWith(".docx")) {
+        assert.ok(html.includes(sample.length.toLocaleString("en-US")), file + " byte count");
+      }
+    }
+    const shots = [...html.matchAll(/<img src="(\/guides\/images\/[^"]+.png)" width="(\d+)" height="(\d+)" alt="([^"]+)"/g)];
+    assert.ok(shots.length >= 1, slug);
+    for (const [, src, width, height] of shots) {
+      const png = readFileSync(join(root, "dist", src));
+      assert.equal(png.readUInt32BE(16), Number(width));
+      assert.equal(png.readUInt32BE(20), Number(height));
+    }
+    assert.ok(html.includes('id="faq"') && html.includes('<details>'), slug);
+  }
+  const bytes = name => readFileSync(join(root, "dist/guides/examples", name));
+  assert.equal(bytes("page-break.docx").toString("ascii", 0, 2), "PK");
+  assert.ok(bytes("earth-1280.png").length > 200000);
+  assert.ok(bytes("earth-q80.jpg").length <= 200000);
+  assert.match(bytes("orders-utf8.csv").toString(), /00127,杭州,2026-12-03,"到货,待签收"/);
+  for (const [name, pages] of [["page-break.pdf", 2], ["page-fixed.pdf", 1]]) {
+    assert.equal(bytes(name).toString("latin1").match(/\/Type\s*\/Page\b/g)?.length, pages);
+  }
+  assert.deepEqual(bytes("orders-bom.csv"), Buffer.concat([Buffer.from([239,187,191]), bytes("orders-utf8.csv")]));
+  for (const file of ["video-only.mp4", "silent-track.mp4", "tone.mp4"]) {
+    const mp4 = bytes(file);
+    assert.ok(mp4.includes("vide"));
+    assert.equal(mp4.includes("soun"), file !== "video-only.mp4");
+  }
 });

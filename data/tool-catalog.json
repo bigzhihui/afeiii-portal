@@ -2,11 +2,11 @@
   "version": 1,
   "coverage": {
     "tools": 93,
-    "pdf": 105,
+    "pdf": 104,
     "convert": 4,
     "resume": 2,
     "check": 26,
-    "guides": 5
+    "guides": 10
   },
   "excludedPdf": [
     "blog",
@@ -21,6 +21,7 @@
     "pages-to-pdf",
     "powerpoint-to-pdf",
     "pub-to-pdf",
+    "remove-restrictions",
     "rtf-to-pdf",
     "vsd-to-pdf",
     "word-to-pdf",
@@ -2468,11 +2469,14 @@
       "site": "pdf",
       "category": "documents",
       "name": "移除注释",
-      "description": "移除评论、高亮和链接。",
+      "description": "删除所有页面上的批注、链接、签名和已填写的表单字段。请保留原件，页面正文不会被涂黑或删除。",
       "url": "https://pdf.afeiii.com/zh/remove-annotations",
       "aliases": [
         "Remove Annotations",
-        "remove annotations"
+        "remove annotations",
+        "删除批注",
+        "移除批注",
+        "删除注释"
       ],
       "kind": "tool"
     },
@@ -2637,7 +2641,7 @@
       "site": "pdf",
       "category": "documents",
       "name": "JSON 转 PDF",
-      "description": "将 JSON 文件转换为 PDF 格式。",
+      "description": "将「PDF 转 JSON」导出的专用文件还原成 PDF，结果以 ZIP 压缩包下载。",
       "url": "https://pdf.afeiii.com/zh/json-to-pdf",
       "aliases": [
         "JSON to PDF",
@@ -3316,19 +3320,6 @@
       "kind": "tool"
     },
     {
-      "id": "pdf:remove-restrictions",
-      "site": "pdf",
-      "category": "documents",
-      "name": "移除限制",
-      "description": "移除与数字签名 PDF 文件相关的密码保护和安全限制。",
-      "url": "https://pdf.afeiii.com/zh/remove-restrictions",
-      "aliases": [
-        "Remove Restrictions",
-        "remove restrictions"
-      ],
-      "kind": "tool"
-    },
-    {
       "id": "pdf:repair-pdf",
       "site": "pdf",
       "category": "documents",
@@ -3450,7 +3441,7 @@
       "site": "pdf",
       "category": "documents",
       "name": "更改权限",
-      "description": "设置或更改 PDF 上的用户权限。",
+      "description": "仅为自己拥有或获授权管理的未加密 PDF 设置权限。",
       "url": "https://pdf.afeiii.com/zh/change-permissions",
       "aliases": [
         "Change Permissions",
@@ -4707,6 +4698,108 @@
         "HTTP 状态码怎么看",
         "网站打不开，报告里先看哪一项？",
         "怎么看 DNS 和证书结果？"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "guide:pdf-text-ocr",
+      "site": "portal",
+      "category": "documents",
+      "name": "PDF 能看却无法复制？用两份相同版面的文件检查文字层",
+      "description": "下载文字版和扫描版 PDF，比较搜索、复制和文字提取结果。实际用 OCR 识别订单号，检查可搜索 PDF 的文字层与识别错误。",
+      "url": "https://afeiii.com/guides/pdf-text-ocr/",
+      "aliases": [
+        "教程",
+        "使用指南",
+        "PDF 无法复制",
+        "PDF 不能复制文字",
+        "扫描件提取文字",
+        "PDF 搜不到字",
+        "PDF 没有文字层",
+        "明明看得到订单号，为什么 PDF 里搜不到？",
+        "扫描件怎么变成可搜索的 PDF？",
+        "为什么提取出来是空白？"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "guide:image-under-200kb",
+      "site": "portal",
+      "category": "media",
+      "name": "图片怎么压到 200 KB 以内？同一张照片试了五档 JPG 质量",
+      "description": "用可下载的 1280 像素照片实测 JPG 质量 98、90、80、70、60 的文件大小，核对像素、细节和 200 KB 上传限制。",
+      "url": "https://afeiii.com/guides/image-under-200kb/",
+      "aliases": [
+        "教程",
+        "使用指南",
+        "图片压到200KB",
+        "图片压缩到200k",
+        "照片太大无法上传",
+        "图片超过200KB",
+        "JPG 控制大小",
+        "照片超过 200 KB，先降质量还是改尺寸？"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "guide:excel-csv-encoding",
+      "site": "portal",
+      "category": "development",
+      "name": "Excel 打开 CSV 中文乱码，编号前面的 0 也没了，怎么恢复？",
+      "description": "对照 UTF-8、带 BOM 的 CSV 和指定文本列导入的真实 Excel 结果，解决中文乱码、编号丢零、日期改写和备注错列。",
+      "url": "https://afeiii.com/guides/excel-csv-encoding/",
+      "aliases": [
+        "教程",
+        "使用指南",
+        "CSV 乱码",
+        "Excel 打开 CSV 乱码",
+        "CSV 中文乱码",
+        "前导零丢失",
+        "Excel 编号变数字",
+        "CSV BOM",
+        "CSV 中文正常了，为什么 00127 还是变成 127？",
+        "生成 CSV 后，Excel 为什么显示乱码？"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "guide:mp4-no-sound",
+      "site": "portal",
+      "category": "media",
+      "name": "MP4 有画面没声音，怎么判断是没音轨、录到了静音，还是播放器的问题？",
+      "description": "用三份 MP4 对照视频流、AAC 音轨和实际采样值，再把带声音的样例转成 WebM，核对输出编码和音量。",
+      "url": "https://afeiii.com/guides/mp4-no-sound/",
+      "aliases": [
+        "教程",
+        "使用指南",
+        "MP4 没声音",
+        "视频没有声音",
+        "视频有画面没声音",
+        "MP4 没有音轨",
+        "视频静音",
+        "音频编码不兼容",
+        "视频没声音，换成另一种格式有用吗？",
+        "换格式能让视频恢复声音吗？"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "guide:word-pdf-layout",
+      "site": "portal",
+      "category": "documents",
+      "name": "Word 导出 PDF 后签字行跑到第二页，怎么留在表格下面？",
+      "description": "下载 Word 交接单和两份导出结果，检查段前分页、分页符、表格跨页和纸张尺寸，定位导出 PDF 后签字行单独占页的原因。",
+      "url": "https://afeiii.com/guides/word-pdf-layout/",
+      "aliases": [
+        "教程",
+        "使用指南",
+        "Word 转 PDF 排版变了",
+        "Word 导出多一页",
+        "签字行另起一页",
+        "段前分页",
+        "表格跨页",
+        "第二页只有一行签字，第一页还有空白，为什么？",
+        "导出后的纸张尺寸和原稿一致吗？"
       ],
       "kind": "guide"
     }

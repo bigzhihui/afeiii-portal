@@ -19,7 +19,7 @@ afeiii.com {
   }
   @portalIndex {
     method GET HEAD
-    path_regexp portalIndex ^(/(?:(?:about|privacy|terms|guides(?:/(?:image-format-conversion|merge-compress-pdf|json-formatting|resume-create-export|website-check-report))?)/)?)index\.html$
+    path_regexp portalIndex ^(/(?:(?:about|privacy|terms|guides(?:/(?:image-format-conversion|merge-compress-pdf|json-formatting|resume-create-export|website-check-report|pdf-text-ocr|image-under-200kb|excel-csv-encoding|mp4-no-sound|word-pdf-layout))?)/)?)index\.html$
   }
   redir @portalIndex {re.portalIndex.1}{portalQuery} 308
   @write not method GET HEAD

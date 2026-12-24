@@ -24,6 +24,7 @@ function toolTranslations(source) {
   return result;
 }
 const aliases = {
+  "remove-annotations": ["删除批注", "移除批注", "删除注释"],
   dns: ["DNS查询", "DNS检测"],
   "json-prettify": ["格式化JSON", "JSON格式化", "JSON美化", "整理JSON", "json format"],
   "json-diff": ["JSON对比", "比较JSON", "JSON比较", "比较两份JSON", "json diff"],
@@ -140,7 +141,7 @@ for (const [, slug, source] of categories) {
 }
 const { guides } = await import("./guides.mjs");
 for (const guide of guides) {
-  add({ id: `guide:${guide.slug}`, site: "portal", category: guide.slug.includes("pdf") ? "documents" : guide.slug.includes("image") ? "media" : guide.slug.includes("resume") ? "career" : "development", name: guide.title, description: guide.description, url: `https://afeiii.com${guide.path}`, aliases: ["教程", "使用指南", ...guide.searchTerms, guide.question, ...Object.values(guide.relatedTools)], kind: "guide" });
+  add({ id: `guide:${guide.slug}`, site: "portal", category: guide.slug.includes("pdf") ? "documents" : /image|mp4/.test(guide.slug) ? "media" : guide.slug.includes("resume") ? "career" : "development", name: guide.title, description: guide.description, url: `https://afeiii.com${guide.path}`, aliases: ["教程", "使用指南", ...guide.searchTerms, guide.question, ...Object.values(guide.relatedTools)], kind: "guide" });
 }
 const catalog = { version: 1, coverage: { tools: new Set(registered).size, pdf: pdfSlugs.length, convert: 4, resume: 2, check: entries.filter((e) => e.site === "check").length, guides: guides.length }, excludedPdf: [...excluded].sort(), entries };
 const output = `${JSON.stringify(catalog, null, 2)}\n`;

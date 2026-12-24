@@ -29,8 +29,8 @@ def main():
     dist = root / "dist"
     urls = ET.parse(dist / "sitemap.xml").findall(".//{*}loc")
     paths = {urlsplit(loc.text).path for loc in urls}
-    if len(paths) != 10:
-        raise AssertionError("Expected 10 distinct public paths")
+    if len(paths) != 15:
+        raise AssertionError("Expected 15 distinct public paths")
     config = (root / "deploy/Caddyfile").read_text(encoding="utf-8")
     # Exclude the production www host and integrations (feedback, admin, IndexNow).
     config = config.split("\nwww.afeiii.com {")[0]
@@ -65,7 +65,7 @@ def main():
                         check(port, method, route + "index.html" + query, 308, route + query)
             check(port, "GET", "/missing/index.html", 404)
             check(port, "POST", "/index.html", 405)
-            print("Passed: 10 canonical pages, 40 alias requests, 404 and 405")
+            print("Passed: 15 canonical pages, 60 alias requests, 404 and 405")
         finally:
             if process.poll() is None:
                 process.terminate()
