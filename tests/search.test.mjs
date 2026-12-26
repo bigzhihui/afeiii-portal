@@ -43,9 +43,16 @@ test("catalog includes registered routes, enabled checks and all public guides",
   validateCatalog(catalog);
   for (const id of ["tools:xml-to-json", "pdf:pdf-workflow", "pdf:pdf-multi-tool", "check:dns", "check:ssl", "check:seo", "convert:video"]) assert.ok(entries.some((e) => e.id === id), id);
   assert.equal(entries.filter((e) => e.kind === "guide").length, 10);
-  assert.equal(entries.find((e) => e.id === "pdf:bookmark").url, "https://pdf.afeiii.com/bookmark");
   assert.equal(entries.find((e) => e.id === "pdf:compress-pdf").url, "https://pdf.afeiii.com/zh/compress-pdf");
   for (const slug of catalog.excludedPdf) assert.ok(!entries.some((e) => e.site === "pdf" && e.id === `pdf:${slug}`));
+});
+test("PDF aliases use the published Chinese routes even when their locale keys differ", () => {
+  for (const slug of ["edit-pdf", "organize-pdf", "bookmark", "text-color", "form-filler", "form-creator",
+    "txt-to-pdf", "overlay-pdf", "pdf-layers", "combine-single-page", "pdf-to-zip"]) {
+    const item = entries.find(e => e.id === "pdf:" + slug);
+    assert.equal(item.url, "https://pdf.afeiii.com/zh/" + slug);
+    assert.ok(search(entries, item.name).some(e => e.id === item.id && e.url === item.url));
+  }
 });
 test("build rejects duplicate identifiers, invalid destinations and missing coverage", () => {
   const clone = () => structuredClone(catalog);

@@ -1,5 +1,6 @@
 import concurrent.futures
 import datetime as dt
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from server import Store, Rejected, make_server
+from server import ORIGINS, Store, Rejected, make_server
 
 
 class FeedbackTests(unittest.TestCase):
@@ -32,6 +33,69 @@ class FeedbackTests(unittest.TestCase):
         with self.assertRaises(Rejected) as error:
             self.store.receive(origin, channel, data, "127.0.0.2")
         self.assertEqual(error.exception.status, status)
+
+    def test_public_catalog_accepts_the_search_directory_and_operation_keys(self):
+        root = Path(__file__).resolve().parents[1]
+        entries = json.loads((root / "data/tool-catalog.json").read_text(encoding="utf-8"))["entries"]
+        store = Store(self.root / "public", root / "public/engagement/catalog.json")
+        expected = {(site, "home") for site in ORIGINS.values()}
+        expected.update({("convert", "convert"), ("check", "scan"), ("resume", "export")})
+        for item in entries:
+            if item["id"] not in {"check:website", "resume:editor"}:
+                expected.add((item["site"], item["id"].split(":")[1]))
+        information = {
+            "portal": "guides about privacy terms",
+            "tools": "about privacy support",
+            "convert": "formats about contact privacy terms",
+            "check": "about checks faq privacy-policy terms",
+            "pdf": ("about contact faq privacy terms tools pdf-converter pdf-editor pdf-merge-split "
+                    "pdf-security compress-pdf-for-email compress-pdf-to-100kb compress-pdf-to-200kb "
+                    "compress-pdf-to-500kb compress-pdf-to-1mb compress-pdf-to-2mb"),
+        }
+        pages = {(site, key) for site, keys in information.items() for key in keys.split()}
+        expected.update(pages)
+        for index, (site, key) in enumerate(sorted(expected)):
+            with self.subTest(site=site, key=key):
+                origin = next(o for o, s in ORIGINS.items() if s == site)
+                data = self.feedback(site=site, tool=key)
+                ip = f"192.0.2.{1 + index // 10}"
+                self.assertEqual(store.receive(origin, "feedback", data, ip)["id"], data["id"])
+                event = {"site": site, "tool": key, "phase": "entry" if (site, key) in pages else "start",
+                         "id": str(uuid.uuid4())}
+                self.assertTrue(store.receive(origin, "events", event, ip)["received"])
+        self.assertEqual(store.report()["mail_pending"], len(expected))
+        self.assertEqual(len(store.report()["counts"]), len(expected))
+        manual = {(site, "other") for site in ORIGINS.values()} | {("resume", "privacy")}
+        self.assertEqual({(s, k) for s, keys in store.catalog.items() for k in keys}, expected | manual)
+        for origin, site in ORIGINS.items():
+            data = self.feedback(site=site, tool="other")
+            self.assertTrue(store.receive(origin, "feedback", data, "127.0.0.1")["received"])
+            with self.assertRaises(Rejected) as denied:
+                store.receive(origin, "events", {"site": site, "tool": "other", "phase": "entry",
+                                                "id": str(uuid.uuid4())}, "127.0.0.1")
+            self.assertEqual(denied.exception.status, 400)
+        origin = "https://resume.afeiii.com"
+        data = self.feedback(site="resume", tool="privacy")
+        self.assertTrue(store.receive(origin, "feedback", data, "127.0.0.1")["received"])
+        with self.assertRaises(Rejected) as failure:
+            store.receive(origin, "events", {"site": "resume", "tool": "privacy", "phase": "entry",
+                                              "id": str(uuid.uuid4())}, "127.0.0.1")
+        self.assertEqual(failure.exception.status, 400)
+
+    def test_retired_pdf_tool_is_visible_only_in_history(self):
+        root = Path(__file__).resolve().parents[1]
+        store = Store(self.root / "history", root / "public/engagement/catalog.json")
+        with store.connect() as db:
+            db.execute("INSERT INTO counts VALUES(?, 'pdf', 'remove-restrictions', 'start', 2)",
+                       (dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat(),))
+        report = store.report()
+        self.assertEqual(report["counts"][0]["total"], 2)
+        self.assertIn("移除限制", report["catalog"]["pdf"]["remove-restrictions"])
+        self.assertNotIn("remove-restrictions", store.catalog["pdf"])
+        with self.assertRaises(Rejected) as failure:
+            store.receive("https://pdf.afeiii.com", "feedback",
+                          self.feedback(site="pdf", tool="remove-restrictions"), "127.0.0.1")
+        self.assertEqual(failure.exception.status, 400)
 
     def test_feedback_acknowledged_only_after_commit_and_idempotent(self):
         data = self.feedback(message="<script>alert('x')</script> 用户主动填写")
@@ -58,6 +122,16 @@ class FeedbackTests(unittest.TestCase):
     def test_validation_and_honeypot(self):
         for extra in ({"kind": []}, {"kind": "spam"}, {"message": "短"}, {"message": "x" * 2001}, {"contact": "a@b.com\r\nBcc:x@y.com"}, {"tool": "private/SECRET"}, {"id": "invalid"}, {"website": "spam"}, {"site": []}):
             with self.subTest(extra=extra): self.rejected(400 if extra != {"site": []} else 403, self.feedback(**extra))
+
+    def test_feedback_character_limits_and_contact(self):
+        for message in ("🙂" * 4, "  1234  ", "🙂" * 2001):
+            self.rejected(400, self.feedback(message=message))
+        for email in ("a@example", "a@b..org", "a@.example.org", ".a@b.org", "a.@b.org", "a@b.org.",
+                      "a@@b.org", "a b@c.org", "a" * 115 + "@b.org"):
+            self.rejected(400, self.feedback(contact=email))
+        for message, contact in (("🙂" * 5, "test+form@example.org"), ("🙂" * 2000, "a" * 114 + "@b.org")):
+            self.assertTrue(self.receive(self.feedback(message=message, contact=contact))["received"])
+        self.assertCountEqual([len(r["message"]) for r in self.store.report()["feedback"]], [5, 2000])
 
     def test_throttled_feedback_keeps_received_items(self):
         for _ in range(12): self.receive(self.feedback())
@@ -137,6 +211,9 @@ class FeedbackTests(unittest.TestCase):
         status, cors, _ = request("POST", "/engagement/v1/feedback", json.dumps(self.feedback()), headers)
         self.assertEqual(status, 201)
         self.assertEqual(cors["Access-Control-Allow-Origin"], "https://afeiii.com")
+        status, _, health = request("GET", "/healthz")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(health)["catalog_sha256"], hashlib.sha256((self.root / "catalog.json").read_bytes()).hexdigest())
         self.assertEqual(request("GET", "/report")[0], 404)
         self.assertEqual(request("GET", "/report.json")[0], 404)
         self.assertEqual(request("POST", "/engagement/v1/events", "x" * 12001, headers)[0], 413)

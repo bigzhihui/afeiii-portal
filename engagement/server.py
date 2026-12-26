@@ -25,6 +25,15 @@ PHASES = {"entry", "start", "success", "failure", "download"}
 ROOT = Path(__file__).resolve().parent
 
 
+def valid_contact(value):
+    if not isinstance(value, str) or len(value) > 120 or re.search(r"[\s<>]", value):
+        return False
+    if not value:
+        return True
+    parts = value.split("@")
+    return len(parts) == 2 and "." in parts[1] and all("" not in part.split(".") for part in parts)
+
+
 class Rejected(ValueError):
     def __init__(self, status, message):
         self.status, self.message = status, message
@@ -35,7 +44,9 @@ class Store:
         self.state = Path(state)
         self.state.mkdir(parents=True, exist_ok=True)
         self.database = self.state / "engagement.sqlite3"
-        self.catalog = json.loads(Path(catalog).read_text(encoding="utf-8"))
+        source = Path(catalog).read_text(encoding="utf-8")
+        self.catalog = json.loads(source)
+        self.catalog_sha256 = hashlib.sha256(source.encode("utf-8")).hexdigest()
         self.lock = threading.Lock()
         self.secret = secrets.token_bytes(32)
         self.rates = OrderedDict()
@@ -90,6 +101,8 @@ class Store:
             raise Rejected(403, "来源无效。")
         if not isinstance(tool, str) or tool not in self.catalog.get(site, {}):
             raise Rejected(400, "工具标识无效。")
+        if channel == "events" and (tool == "other" or (site, tool) == ("resume", "privacy")):
+            raise Rejected(400, "该页面仅接受主动反馈。")
         try:
             request_id = str(uuid.UUID(data["id"]))
             if request_id != data["id"]:
@@ -102,7 +115,7 @@ class Store:
             kind, message, contact = data.get("kind"), data.get("message"), data.get("contact", "")
             if not isinstance(kind, str) or kind not in ("issue", "idea", "other") or not isinstance(message, str) or not 5 <= len(message.strip()) <= 2000:
                 raise Rejected(400, "请填写 5–2000 字的问题描述。")
-            if not isinstance(contact, str) or len(contact) > 120 or (contact and not re.fullmatch(r"[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+", contact)):
+            if not valid_contact(contact):
                 raise Rejected(400, "联系邮箱格式无效。")
             self.throttle(ip, channel)
             with self.connect() as db:
@@ -145,8 +158,12 @@ class Store:
             feedback = [dict(row) for row in db.execute("SELECT id,created,site,tool,kind,message,contact,mail_state FROM feedback ORDER BY created DESC LIMIT 100")]
             pending = db.execute("SELECT count(*) FROM feedback WHERE mail_state!='accepted'").fetchone()[0]
             oldest_pending = db.execute("SELECT min(created) FROM feedback WHERE mail_state!='accepted'").fetchone()[0]
+        # Keep retired tools readable in historical reports without accepting new submissions.
+        labels = self.catalog
+        if any(row["site"] == "pdf" and row["tool"] == "remove-restrictions" for row in counts + feedback):
+            labels = {**labels, "pdf": {**labels.get("pdf", {}), "remove-restrictions": "移除限制（已停用）"}}
         return {"updated_at": dt.datetime.now(dt.timezone.utc).isoformat(), "days": 28, "start_day": str(start_day), "end_day": str(end_day), "counts": counts, "feedback": feedback,
-                "mail_pending": pending, "mail_oldest_pending": oldest_pending, "catalog": self.catalog,
+                "mail_pending": pending, "mail_oldest_pending": oldest_pending, "catalog": labels,
                 "note": "操作次数来自允许匿名统计的浏览器，非用户数；下载表示浏览器触发下载，不代表文件已保存。未接入操作不补零。"}
 
     def deliver(self, config_path):
@@ -256,7 +273,7 @@ def make_server(store, port):
             try:
                 with store.connect() as db:
                     db.execute("SELECT 1 FROM feedback LIMIT 1").fetchone()
-                self.reply(200, {"status": "ok"})
+                self.reply(200, {"status": "ok", "catalog_sha256": store.catalog_sha256})
             except sqlite3.Error:
                 self.reply(503, {"status": "unavailable"})
 

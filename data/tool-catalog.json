@@ -2207,7 +2207,7 @@
       "category": "documents",
       "name": "PDF 编辑器",
       "description": "在 PDF 上高亮段落、写批注或添加图片，下载修改后的副本。",
-      "url": "https://pdf.afeiii.com/edit-pdf",
+      "url": "https://pdf.afeiii.com/zh/edit-pdf",
       "aliases": [
         "PDF Editor",
         "edit pdf"
@@ -2275,7 +2275,7 @@
       "category": "documents",
       "name": "复制与组织",
       "description": "复制、重新排序和删除页面。",
-      "url": "https://pdf.afeiii.com/organize-pdf",
+      "url": "https://pdf.afeiii.com/zh/organize-pdf",
       "aliases": [
         "Duplicate & Organize",
         "organize pdf"
@@ -2301,7 +2301,7 @@
       "category": "documents",
       "name": "编辑书签",
       "description": "添加、编辑、导入、删除和提取 PDF 书签。",
-      "url": "https://pdf.afeiii.com/bookmark",
+      "url": "https://pdf.afeiii.com/zh/bookmark",
       "aliases": [
         "Edit Bookmarks",
         "bookmark"
@@ -2444,7 +2444,7 @@
       "category": "documents",
       "name": "更改文本颜色",
       "description": "更改您 PDF 中文本的颜色。",
-      "url": "https://pdf.afeiii.com/text-color",
+      "url": "https://pdf.afeiii.com/zh/text-color",
       "aliases": [
         "Change Text Color",
         "text color"
@@ -2486,7 +2486,7 @@
       "category": "documents",
       "name": "PDF 表单填写器",
       "description": "直接在浏览器中填写表单。也支持 XFA 表单。",
-      "url": "https://pdf.afeiii.com/form-filler",
+      "url": "https://pdf.afeiii.com/zh/form-filler",
       "aliases": [
         "PDF Form Filler",
         "form filler"
@@ -2499,7 +2499,7 @@
       "category": "documents",
       "name": "创建 PDF 表单",
       "description": "使用拖放文本字段创建可填写的 PDF 表单。",
-      "url": "https://pdf.afeiii.com/form-creator",
+      "url": "https://pdf.afeiii.com/zh/form-creator",
       "aliases": [
         "Create PDF Form",
         "form creator"
@@ -2616,7 +2616,7 @@
       "category": "documents",
       "name": "文本转 PDF",
       "description": "将纯文本文件转换为 PDF。",
-      "url": "https://pdf.afeiii.com/txt-to-pdf",
+      "url": "https://pdf.afeiii.com/zh/txt-to-pdf",
       "aliases": [
         "Text to PDF",
         "txt to pdf"
@@ -3024,7 +3024,7 @@
       "category": "documents",
       "name": "PDF 叠加",
       "description": "将一个 PDF 的页面叠加或衬垫到另一个 PDF 上。",
-      "url": "https://pdf.afeiii.com/overlay-pdf",
+      "url": "https://pdf.afeiii.com/zh/overlay-pdf",
       "aliases": [
         "PDF Overlay",
         "overlay pdf"
@@ -3076,7 +3076,7 @@
       "category": "documents",
       "name": "PDF 图层 (OCG)",
       "description": "查看、切换、添加和删除 PDF 中的 OCG 图层。",
-      "url": "https://pdf.afeiii.com/pdf-layers",
+      "url": "https://pdf.afeiii.com/zh/pdf-layers",
       "aliases": [
         "PDF OCG",
         "pdf layers"
@@ -3195,7 +3195,7 @@
       "category": "documents",
       "name": "合并为单页",
       "description": "将所有页面拼接成一个连续的滚动页面。",
-      "url": "https://pdf.afeiii.com/combine-single-page",
+      "url": "https://pdf.afeiii.com/zh/combine-single-page",
       "aliases": [
         "Combine to Single Page",
         "combine single page"
@@ -3234,7 +3234,7 @@
       "category": "documents",
       "name": "PDF 转 ZIP",
       "description": "将多个 PDF 文件打包成一个 ZIP 归档。",
-      "url": "https://pdf.afeiii.com/pdf-to-zip",
+      "url": "https://pdf.afeiii.com/zh/pdf-to-zip",
       "aliases": [
         "PDFs to ZIP",
         "pdf to zip"

@@ -1,8 +1,13 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { access, readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { syncEngagement } from "./sync-engagement.mjs";
+import { hasLocalizedRoute, translationKeyForFile } from "../../bentopdf/src/js/i18n/page-routes.js";
+import { parseArgs } from "node:util";
 
-// Read the existing registries without executing code from the tool sites.
+const { values: options } = parseArgs({ options: { check: { type: "boolean" } } });
+
+// Share the PDF generator's pure route helpers without starting a tool application.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFile(resolve(root, path), "utf8");
 const unquote = (value) => {
@@ -72,13 +77,11 @@ const pdfZh = JSON.parse(await read("bentopdf/public/locales/zh/tools.json"));
 const pdfSource = await read("bentopdf/src/js/config/tools.ts");
 const pdfSlugs = [...new Set([...pdfSource.matchAll(/href:\s*import\.meta\.env\.BASE_URL\s*\+\s*'([^']+)\.html'/g)].map((m) => m[1]))].filter((slug) => !excluded.has(slug));
 for (const slug of pdfSlugs) {
-  const html = await read(`bentopdf/src/pages/${slug}.html`);
-  const key = html.match(/data-i18n="tools:([\w]+)\.name"/)?.[1] ?? slug.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  await access(resolve(root, `bentopdf/src/pages/${slug}.html`));
+  const key = translationKeyForFile(slug);
   if (!key || !pdfZh[key]?.name || !pdfZh[key]?.subtitle) throw Error(`Untranslated PDF tool: ${slug}`);
   const english = pdfSource.match(new RegExp(`href:[^\\n]+?'${slug}\\.html',[\\s\\S]*?name:\\s*'([^']+)'`))?.[1] ?? slug.replaceAll("-", " ");
-  // The PDF page generator uses the camel-case slug to decide whether the
-  // localized URL is self-canonical. Some UI keys differ from that slug.
-  const localized = Boolean(pdfZh[slug.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]);
+  const localized = hasLocalizedRoute(slug, "zh", pdfZh);
   add({ id: `pdf:${slug}`, site: "pdf", category: "documents", name: pdfZh[key].name, description: pdfZh[key].subtitle, url: `https://pdf.afeiii.com/${localized ? "zh/" : ""}${slug}`, aliases: [english, slug.replaceAll("-", " ")], kind: "tool" });
 }
 
@@ -146,10 +149,15 @@ for (const guide of guides) {
 const catalog = { version: 1, coverage: { tools: new Set(registered).size, pdf: pdfSlugs.length, convert: 4, resume: 2, check: entries.filter((e) => e.site === "check").length, guides: guides.length }, excludedPdf: [...excluded].sort(), entries };
 const output = `${JSON.stringify(catalog, null, 2)}\n`;
 const target = resolve(root, "portal/data/tool-catalog.json");
-if (process.argv.includes("--check")) {
-  if (await readFile(target, "utf8") !== output) throw Error("Catalog differs from source registries. Run npm run catalog:sync.");
-} else {
+const previous = await readFile(target, "utf8").catch(error => {
+  if (error.code === "ENOENT") return "";
+  throw error;
+});
+const changed = previous.replaceAll("\r\n", "\n") !== output;
+if (options.check && changed) throw Error("Catalog differs from source registries. Run npm run catalog:sync.");
+await syncEngagement(catalog, { write: !options.check });
+if (changed) {
   await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, output);
+  await writeFile(target, previous.includes("\r\n") ? output.replaceAll("\n", "\r\n") : output);
 }
 console.log(`Catalog: ${entries.length} entries. ${JSON.stringify(catalog.coverage)}`);

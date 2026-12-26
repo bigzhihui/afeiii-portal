@@ -1,6 +1,12 @@
 """Run after all six production builds. Requires Python Playwright, Chrome and Node."""
+from contextlib import closing, contextmanager
+import http.client
+import json
 import re
 import subprocess
+import sys
+import tempfile
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from xml.etree import ElementTree as ET
@@ -8,6 +14,9 @@ from xml.etree import ElementTree as ET
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "portal"))
+from engagement.server import Store, make_server
+
 BUILDS = {
     "": "portal/dist", "tools": "tools/dist", "pdf": "bentopdf/dist",
     "check": "web-check/dist/client", "convert": "vert/build",
@@ -46,15 +55,36 @@ def public_pages(site):
 
 def audit_pages(site):
     paths = public_pages(site)
+    checked_assets = set()
+    labels = json.loads(asset(site, "/engagement/catalog.json").read_text("utf8"))[site or "portal"]
     assert len(set(paths)) == {"": 15, "tools": 97, "pdf": 159, "check": 31,
                                "convert": 10, "resume": 3}[site], site
     for path in paths:
         file = asset(site, path)
         assert file, (site, path)
+        if path != "/" and not (site == "pdf" and path.endswith("/")):
+            key = path.rstrip("/").split("/")[-1]
+            assert key in labels and labels[key] != labels["home"], (site, path, "missing page label")
         html = file.read_text("utf8")
         assert not AD.search(html), (site, path)
         assert "<title" in html and "<h1" in html, (site, path)
+        # PDF uses content hashes. Check what each HTML page actually loads.
+        for extension in ("js", "css"):
+            refs = re.findall(r"/engagement/feedbackfin(?:-[a-zA-Z0-9_-]+)?\." + extension, html)
+            assert len(refs) == 1, (site, path, extension, refs)
+            if refs[0] not in checked_assets:
+                built = asset(site, refs[0])
+                source = ROOT / "portal/public/engagement" / ("feedbackfin." + extension)
+                assert built and built.read_text("utf8") == source.read_text("utf8"), (site, path, refs)
+                checked_assets.add(refs[0])
         assert "noindex" not in " ".join(re.findall(r'<meta[^>]+robots[^>]+>', html, re.I)).lower(), path
+    if site == "pdf":
+        entries = json.loads((ROOT / "portal/data/tool-catalog.json").read_text("utf8"))["entries"]
+        for item in (it for it in entries if it["site"] == "pdf"):
+            target = "/zh/" + item["id"].split(":")[1]
+            assert item["url"] == origin(site) + target, item["id"]
+            html = asset(site, target).read_text("utf8")
+            assert '<html lang="zh"' in html and f'<link rel="canonical" href="{item["url"]}"' in html, target
     print(site or "portal", len(paths), "public pages", flush=True)
 
 
@@ -97,6 +127,67 @@ def check_pdf(page):
     assert "Allow Copying and Content Extraction" in page.locator("body").text_content()
 
 
+def receipt(page, phase, tool=None):
+    return page.expect_response(lambda r: r.url == origin("") + "/engagement/v1/events"
+                                and r.request.method == "POST"
+                                and r.request.post_data_json["phase"] == phase
+                                and (tool is None or r.request.post_data_json["tool"] == tool))
+
+
+def merge_examples(page):
+    examples = ROOT / "portal/public/guides/examples"
+    files = [{"name": f"{MARKER}-{letter}.pdf", "mimeType": "application/pdf",
+              "buffer": (examples / f"chapter-{letter}.pdf").read_bytes()} for letter in "ab"]
+
+    page.locator("#file-input").set_input_files(files)
+    page.locator("#file-list [data-file-name]").nth(1).wait_for()
+    page.locator("#process-btn").click()
+
+
+def assert_two_page_pdf(file):
+    subprocess.run(["node", "--input-type=module", "-e", """
+        import fs from 'node:fs';
+        import assert from 'node:assert/strict';
+        import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+        const data = new Uint8Array(fs.readFileSync(process.argv[1]));
+        const doc = await getDocument({data}).promise;
+        assert.equal(doc.numPages, 2);
+        await doc.destroy();
+    """, str(file)], cwd=ROOT / "bentopdf", check=True)
+
+
+def check_merge_counts(page, store):
+    page.goto(origin("pdf") + "/zh/merge-pdf")
+    page.locator("[data-feedbackfin-button]").click()
+    with receipt(page, "entry"):
+        page.locator(".feedbackfin-preference input").check()
+    page.keyboard.press("Escape")
+    with (receipt(page, "start"), receipt(page, "success"), receipt(page, "download"),
+          page.expect_download(timeout=30000) as event):
+        merge_examples(page)
+    assert_two_page_pdf(event.value.path())
+
+    # Use a new worker with an unavailable engine. It must not report a successful download.
+    engine = "**/wasm/cpdf/coherentpdf.browser.min.js"
+    def unavailable(route):
+        route.fulfill(status=503, body="")
+    page.context.route(engine, unavailable)
+    try:
+        with receipt(page, "entry"):
+            page.reload()
+        with receipt(page, "start"), receipt(page, "failure"):
+            merge_examples(page)
+        page.locator("#alert-ok").wait_for()
+    finally:
+        page.context.unroute(engine, unavailable)
+    rows = store.report()["counts"]
+    assert all((r["site"], r["tool"]) == ("pdf", "merge-pdf") for r in rows)
+    assert {r["phase"]: r["total"] for r in rows} == {
+        "entry": 2, "start": 2, "success": 1, "failure": 1, "download": 1,
+    }, rows
+    print("pdf merge output, failure and event counts OK", flush=True)
+
+
 def check_tools(page):
     for slug in ["json-prettify", "yaml-prettify", "html-wysiwyg-editor"]:
         page.goto(origin("tools") + "/" + slug)
@@ -130,23 +221,192 @@ def check_tools(page):
     page.get_by_text("This browser retains", exact=False).first.wait_for()
 
 
-def run(browser, site):
-    violations = []
+@contextmanager
+def local_receiver():
+    # Use the built allowlist and the actual HTTP handler. No worker, SMTP or remote requests.
+    with tempfile.TemporaryDirectory(prefix="afeiii-local-inbox-") as folder:
+        store = Store(folder, asset("", "/engagement/catalog.json"))
+        with make_server(store, 0) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                yield server, store
+            finally:
+                server.shutdown()
+                worker.join()
+
+
+def receive_locally(route, server):
+    request = route.request
+    headers = {k: v for k, v in request.headers.items() if k in
+               ("origin", "content-type", "access-control-request-method", "access-control-request-headers")}
+    with closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as conn:
+        conn.request(request.method, urlsplit(request.url).path, request.post_data_buffer, headers)
+        response = conn.getresponse()
+        cors = {k: v for k, v in response.getheaders() if k.lower().startswith("access-control-")}
+        return route.fulfill(status=response.status, body=response.read(), content_type="application/json", headers=cors)
+
+
+def check_feedback(page, site, store):
+    cases = {
+        "": {path: path.strip("/").split("/")[-1] for path in public_pages("")
+             if path.startswith("/guides/") and path != "/guides/"},
+        "convert": {f"/{key}/": key for key in ("image", "audio", "document", "video")},
+        "resume": {"/ats-checker": "ats-checker", "/privacy": "privacy"},
+        "check": {"/ssl": "ssl", "/privacy": "privacy"},
+        "tools": {"/json-prettify": "json-prettify"},
+        "pdf": {"/zh/ocr-pdf": "ocr-pdf", "/merge-pdf": "merge-pdf"},
+    }[site]
+    if not site:
+        assert len(cases) == 10
+    for index, (path, key) in enumerate(cases.items(), 1):
+        page.goto(origin(site) + path + "?source=test#faq")
+        page.locator("[data-feedbackfin-button]").click()
+        page.locator("textarea[name=message]").fill("Local test only")
+        with page.expect_response(lambda r: r.url == origin("") + "/engagement/v1/feedback"
+                                   and r.request.method == "POST") as event:
+            page.locator(".feedbackfin-submit").click()
+        response = event.value
+        payload = response.request.post_data_json
+        assert response.status == 201, (site, path, response.status)
+        assert response.json() == {"received": True, "id": payload["id"]}
+        assert "source=test" not in str(payload) and "referer" not in response.request.headers
+        page.locator(".feedbackfin-submit:enabled").wait_for()
+        if not site:
+            page.get_by_text("已收到反馈，感谢帮助我们改进。").wait_for()
+        assert page.locator("textarea[name=message]").input_value() == ""
+        rows = store.report()["feedback"]
+        assert len(rows) == index
+        row = next(r for r in rows if r["id"] == payload["id"])
+        assert (row["site"], row["tool"]) == (site or "portal", key), (site, path, row["tool"])
+    assert not store.report()["counts"], "default-off must not emit events"
+
+
+def check_localized_feedback(page):
+    for path, title, direction, policy in [
+        ("/zh/merge-pdf", "反馈问题", "ltr", "/zh/privacy"),
+        ("/merge-pdf", "Report an issue", "ltr", "/privacy"),
+        ("/ar/merge-pdf", "الإبلاغ عن مشكلة", "rtl", "/ar/privacy"),
+    ]:
+        page.goto(origin("pdf") + path)
+        page.get_by_role("button", name=title, exact=True).click()
+        dialog = page.locator("#feedbackfin-dialog[open]")
+        assert dialog.locator("h2").inner_text() == title
+        assert dialog.evaluate("d => getComputedStyle(d).direction") == direction
+        assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+        assert dialog.locator('a[target="_blank"]').evaluate("a => a.href") == origin("pdf") + policy
+        assert asset("pdf", policy)
+        if policy == "/ar/privacy":
+            with page.expect_popup() as popup:
+                dialog.locator('a[target="_blank"]').click()
+            notice = popup.value
+            notice.wait_for_load_state("networkidle")
+            assert notice.url == origin("pdf") + policy
+            assert notice.locator('html[lang="ar"][dir="rtl"] main').count() == 1
+            assert "الخصوصية" in notice.title() and "افتراضي" in notice.locator("main").inner_text()
+            assert notice.locator('meta[name="robots"]').get_attribute("content").startswith("noindex")
+            assert notice.locator('[role=menuitem][data-lang=ar]').count() == 1
+            assert notice.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            notice.close()
+        assert not dialog.locator("input[type=checkbox]").is_checked()
+        page.keyboard.press("Escape")
+
+
+def check_navigation(page, site, store, events):
+    # Use the application's links, router and compiled bundle. Only the receiver is local.
+    start, target, first, second = {
+        "tools": ("/json-prettify", "/json-to-csv", "json-prettify", "json-to-csv"),
+        "check": ("/", "/ssl", "home", "ssl"),
+        "convert": ("/", "/image/", "home", "image"),
+    }[site]
+    trigger = "[data-feedbackfin-button]"
+    preference = ".feedbackfin-preference input"
+    page.goto(origin(site) + start)
+    page.wait_for_load_state("networkidle")
+    page.locator(trigger).click()
+    with receipt(page, "entry"):
+        page.locator(preference).check()
+    page.keyboard.press("Escape")
+    if site == "tools":
+        # Delay the real copy handler across a Vue navigation without touching the OS clipboard.
+        page.add_init_script("""
+            Object.defineProperty(navigator, 'clipboard', {value: {
+              writeText: text => new Promise(resolve => {
+                window.finishCopy = () => { resolve(); return text; };
+              }),
+            }});
+        """)
+    with receipt(page, "entry"):
+        page.reload()
+    page.wait_for_load_state("networkidle")
+    assert events == [first, first], (site, "cold load", events)
+    original = page.evaluate("performance.timeOrigin")
+    page.locator(trigger).click()
+    page.keyboard.press("Escape")
+    if site == "tools":
+        page.locator("textarea").first.fill('{"value":"' + MARKER + '"}')
+        page.locator("code.n-code").filter(has_text=MARKER).first.wait_for()
+        with receipt(page, "start") as started:
+            page.get_by_role("button", name=re.compile("复制到剪贴板|Copy to clipboard", re.I)).first.click()
+        assert started.value.status == 200
+        page.wait_for_function("typeof window.finishCopy === 'function'")
+
+    with receipt(page, "entry") as entered:
+        page.locator(f'a[href="{target}"]:visible').first.click()
+    assert entered.value.status == 200
+    page.wait_for_url(origin(site) + target)
+    page.wait_for_load_state("networkidle")
+    assert page.evaluate("performance.timeOrigin") == original, site
+    assert page.locator(trigger).count() == 1, (site, "missing or duplicate feedback")
+    assert events == [first, first, second], (site, "navigation", events)
+    if site == "tools":
+        with receipt(page, "success") as completed:
+            assert MARKER in page.evaluate("window.finishCopy()")
+        assert completed.value.status == 200
+        result = completed.value.request.post_data_json
+        assert result["id"] == started.value.request.post_data_json["id"] and result["tool"] == first
+    page.locator(trigger).click()
+    page.locator("textarea[name=message]").fill("Local navigation check")
+    with page.expect_response(lambda r: r.url.endswith("/v1/feedback") and r.request.method == "POST") as reply:
+        page.locator(".feedbackfin-submit").click()
+    assert reply.value.status == 201 and reply.value.request.post_data_json["tool"] == second
+    page.keyboard.press("Escape")
+    # popstate can precede Astro's body replacement and page-load event.
+    with receipt(page, "entry") as returned:
+        page.go_back()
+    assert returned.value.status == 200
+    page.wait_for_url(origin(site) + start)
+    page.wait_for_load_state("networkidle")
+    assert events == [first, first, second, first], (site, "back", events)
+    assert sum(row["total"] for row in store.report()["counts"] if row["phase"] == "entry") == 4
+    page.locator(trigger).click()
+    page.locator(preference).uncheck()
+    page.keyboard.press("Escape")
+    print(site, "navigation, feedback and entry counts OK", flush=True)
+
+
+def serve_build(context, site, server, violations, entries):
     external = set()
-    feedback = []
+    for name in ("catalog.json", "feedbackfin.js", "feedbackfin.css"):
+        path = "/engagement/" + name
+        assert asset(site, path).read_text("utf8") == (ROOT / "portal/public" / path[1:]).read_text("utf8"), (site, path)
 
     def respond(route):
         request = route.request
         url = urlsplit(request.url)
         if AD.search(request.url) or MARKER in unquote(request.url) or MARKER.encode() in (request.post_data_buffer or b""):
             violations.append((url.hostname, request.method))
+        if request.url in (origin("") + "/engagement/v1/feedback", origin("") + "/engagement/v1/events"):
+            if url.path.endswith("/events") and request.method == "POST":
+                event = request.post_data_json
+                if set(event) != {"id", "site", "phase", "tool"} or "referer" in request.headers:
+                    violations.append("unexpected telemetry fields or referrer")
+                if event["phase"] == "entry":
+                    entries.append(event["tool"])
+            return receive_locally(route, server)
         if url.hostname != urlsplit(origin(site)).hostname:
             external.add(url.hostname)
             return route.abort()
-        if site == "" and url.path == "/engagement/v1/feedback":
-            payload = request.post_data_json
-            feedback.append(payload)
-            return route.fulfill(json={"received": True, "id": payload["id"]})
         # Standalone frontend build, no live accounts or server configuration.
         if site == "resume" and url.path == "/api/auth/get-session":
             return route.fulfill(status=401, json={"message": "Signed out"})
@@ -156,11 +416,19 @@ def run(browser, site):
             return route.fulfill(json={"json": {"disableSignups": False, "disableEmailAuth": False}})
         file = asset(site, url.path)
         if file and request.method == "GET":
-            return route.fulfill(path=file)
+            headers = {"Cross-Origin-Opener-Policy": "same-origin",
+                       "Cross-Origin-Embedder-Policy": "require-corp"} if site == "convert" else {}
+            return route.fulfill(path=file, headers=headers)
         return route.fulfill(status=404, body="{}")
 
-    context = browser.new_context(locale="en-US" if site == "tools" else "zh-CN", service_workers="block")
     context.route("**/*", respond)
+    return external
+
+
+def run(browser, site, server, store):
+    violations, entries = [], []
+    context = browser.new_context(locale="en-US" if site == "tools" else "zh-CN", service_workers="block")
+    external = serve_build(context, site, server, violations, entries)
     page = context.new_page()
     page.set_default_timeout(12000)
     page.on("pageerror", lambda e: violations.append(str(e)[:140]))
@@ -174,33 +442,27 @@ def run(browser, site):
             if path != "/":
                 page.get_by_text("AdSense", exact=False).first.wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (site, path, width)
-    if site == "":
-        for path in public_pages(site):
-            if not path.startswith("/guides/") or path == "/guides/":
-                continue
-            page.goto(origin(site) + path + "?source=test#faq")
-            page.locator("[data-feedbackfin-button]").click()
-            page.locator("textarea[name=message]").fill("Local test only")
-            page.locator(".feedbackfin-submit").click()
-            page.get_by_text("已收到反馈，感谢帮助我们改进。").wait_for()
-            assert feedback[-1]["tool"] == path.strip("/").split("/")[-1]
-            assert "source=test" not in str(feedback[-1])
-        assert len(feedback) == 10
+    check_feedback(page, site, store)
+    if site in ("check", "convert", "tools"):
+        check_navigation(page, site, store, entries)
     if site == "tools":
         check_tools(page)
     if site == "pdf":
         check_pdf(page)
+        page.set_viewport_size({"width": 375, "height": 830})
+        check_localized_feedback(page)
+        check_merge_counts(page, store)
     context.close()
     assert not violations, (site, violations[:4])
     print(site or "portal", "browser OK, intercepted external hosts", external, flush=True)
 
 
 if __name__ == "__main__":
-    import sys
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for site in (sys.argv[1:] or BUILDS):
             site = "" if site == "portal" else site
             audit_pages(site)
-            run(browser, site)
+            with local_receiver() as (server, store):
+                run(browser, site, server, store)
         browser.close()
