@@ -182,6 +182,35 @@ class EngagementFlows(unittest.TestCase):
                 self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
                 self.assertEqual(len(store.report()["feedback"]), 1)
 
+    def test_resume_back_while_home_is_loading_closes_receipt(self):
+        with self.site("resume") as (page, store, _):
+            start = origin("resume") + "/ats-checker"
+            page.goto(start, wait_until="networkidle")
+            page.locator(BUTTON).click()
+            page.locator(MESSAGE).fill(TEXT)
+
+            # Back can cancel the homepage before the router reports a completed navigation.
+            root = origin("resume") + "/api/rpc/resume/getRoot"
+            held = []
+            page.route(root, lambda route: held.append(route))
+            with page.expect_request(root):
+                navigate(page, "resume", "/")
+            page.locator(BUTTON).click()
+            with submitted(page) as response:
+                page.locator(SEND).click()
+            self.assertEqual(response.value.status, 201)
+            page.locator(".feedbackfin-status").filter(has_text="已收到").wait_for()
+            page.go_back(wait_until="commit")
+            page.wait_for_url(start)
+            for route in held:
+                route.fallback()
+            page.locator("#feedbackfin-dialog").wait_for(state="hidden")
+            page.locator(BUTTON).click()
+            self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
+            self.assertEqual(page.locator(MESSAGE).input_value(), "")
+            self.assertEqual([item["tool"] for item in store.report()["feedback"]], ["home"])
+            self.assertEqual(store.report()["counts"], [])
+
     def test_validation_does_not_follow_draft_to_another_page(self):
         for site, start, target, _ in PAGE_CHANGES:
             with self.subTest(site=site), self.site(site) as (page, store, _):

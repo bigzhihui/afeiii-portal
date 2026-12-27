@@ -556,6 +556,8 @@
     }
   });
   window.addEventListener('focus', refreshPreference);
+  // Back can cancel a pending navigation before the router signals page entry.
+  window.addEventListener('popstate', () => refreshDialog?.());
   document.addEventListener('afeiii:usage', (event) => {
     if (event.detail?.phase === 'entry') entry();
     else usage(event.detail);
