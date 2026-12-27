@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, cp } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { sites as links, statusUrl, supportEmail } from "./site-links.mjs";
+import { versionOutput } from "./version-assets.mjs";
 import { renderCatalog } from "./catalog.mjs";
 import { guides, guideHomeSection, guideIndex, guideArticle, screenshot } from "./guides.mjs";
 
@@ -164,7 +165,7 @@ const articles = {
       ],
       [
         "操作次数怎样计算",
-        '开启后发送站点、工具、随机操作编号和开始、成功、失败、触发下载等阶段，不包含文件名、文件内容、搜索词、检测目标或私有网址，不使用用户标识或会话回放。去重摘要保留 24 小时，按北京时间汇总的次数最多保留 90 天。触发下载不代表文件已保存，操作次数也不能用作人数。',
+        '开启后发送站点、工具、随机操作编号和操作阶段。主站只按图片、PDF 等固定类别统计搜索有无结果和结果点击。本站和子站也统计指南与工具间的链接点击，以及部分操作的开始、成功、失败、主动取消、压缩未变小和触发下载。不会跨站关联点击，不包含文件名、文件内容、搜索词、检测目标或私有网址，不使用用户标识或会话回放。去重摘要保留 24 小时，按北京时间汇总的次数最多保留 90 天。触发下载不代表文件已保存，操作次数也不能用作人数。',
       ],
       [
         "广告、Cookie 与选择权",
@@ -282,6 +283,7 @@ await writeFile(
   "dist/.well-known/security.txt",
   `Contact: mailto:${supportEmail}\nExpires: 2027-10-19T00:00:00Z\nPreferred-Languages: zh, en\n`,
 );
+versionOutput("dist", ["dist"], ["search.mjs", "app.js", "style.css", "catalog.css"]);
 let revision = "local";
 try {
   revision = execFileSync(

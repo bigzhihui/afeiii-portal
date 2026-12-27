@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { search } from "../public/search.mjs";
 import { guides } from "../scripts/guides.mjs";
+import { fingerprints } from "../scripts/version-assets.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "portal-seo-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -15,6 +17,85 @@ const read = path => readFileSync(join(root, "dist", path), "utf8");
 const origin = "https://afeiii.com";
 const paths = ["/", "/about/", "/privacy/", "/terms/", "/guides/", ...guides.map(g => g.path)];
 const home = read("index.html");
+
+test("browser entries use content hashes, including transitive search and catalog imports", () => {
+  const hashed = (source, pattern, original) => {
+    const name = source.match(pattern)?.[1];
+    assert.ok(name, "missing versioned " + original);
+    const bytes = readFileSync(join(root, "dist", name));
+    assert.ok(name.includes(createHash("sha256").update(bytes).digest("hex").slice(0, 12)), name);
+    assert.ok(read(original).length > 0, "previous HTML still needs " + original);
+    return bytes.toString();
+  };
+  const app = hashed(home, /src="\/(app-[a-f0-9]{12}\.js)"/, "app.js");
+  hashed(app, /"\.\/(search-[a-f0-9]{12}\.mjs)"/, "search.mjs");
+  hashed(home, /href="\/(style-[a-f0-9]{12}\.css)"/, "style.css");
+  hashed(home, /href="\/(catalog-[a-f0-9]{12}\.css)"/, "catalog.css");
+  for (const path of [...paths, "/404.html"]) {
+    const html = read(path.endsWith("/") ? path + "index.html" : path);
+    const js = hashed(html, /src="\/(engagement\/feedbackfin-[a-f0-9]{12}\.js)"/, "engagement/feedbackfin.js");
+    hashed(html, /href="\/(engagement\/feedbackfin-[a-f0-9]{12}\.css)"/, "engagement/feedbackfin.css");
+    const labels = hashed(js, /'\/(engagement\/catalog-[a-f0-9]{12}\.json)'/, "engagement/catalog.json");
+    assert.deepEqual(JSON.parse(labels), JSON.parse(read("engagement/catalog.json")));
+  }
+});
+
+test("changing only the allowlist invalidates its importing script and keeps the CSS stable", () => {
+  const folder = join(root, "change-catalog");
+  cpSync("public/engagement", join(folder, "engagement"), { recursive: true });
+  const before = fingerprints(folder);
+  writeFileSync(join(folder, "engagement/catalog.json"), '{"changed":true}');
+  const afterChange = fingerprints(folder);
+  for (const name of ["engagement/catalog.json", "engagement/feedbackfin.js"]) {
+    assert.notEqual(afterChange.names.get(name), before.names.get(name));
+  }
+  assert.equal(afterChange.names.get("engagement/feedbackfin.css"), before.names.get("engagement/feedbackfin.css"));
+  assert.ok(afterChange.files[1].source.includes(afterChange.names.get("engagement/catalog.json")));
+});
+
+test("container stamping covers both static and prerendered HTML and rejects invalid revisions", () => {
+  const dirs = ["web", "prerender"].map(dir => join(root, dir));
+  const run = revision => execFileSync(process.execPath,
+    [resolve("scripts/version-assets.mjs"), "--stamp", ...dirs],
+    { cwd: root, env: { ...process.env, REVISION: revision }, stdio: "pipe" });
+  for (const dir of dirs) {
+    mkdirSync(dir);
+    writeFileSync(join(dir, "index.html"), '<head></head><script src="/engagement/feedbackfin-123456abcdef.js"></script>');
+  }
+  assert.throws(() => run("unknown"));
+  const revision = "a".repeat(40);
+  run(revision);
+  for (const dir of dirs) {
+    const html = readFileSync(join(dir, "index.html"), "utf8");
+    assert.ok(html.includes(`<meta name="afeiii-revision" content="${revision}"></head>`));
+  }
+  assert.throws(() => run(revision));
+});
+
+test("Pages receipt binds the exact sitemap (including lastmod) and service worker to its commit", () => {
+  const directory = join(root, "receipt");
+  const dist = join(directory, "dist");
+  mkdirSync(dist, { recursive: true });
+  const revision = "e".repeat(40);
+  const build = () => {
+    execFileSync(process.execPath, [resolve("scripts/version-assets.mjs"), "--pages"], {
+      cwd: directory, env: { ...process.env, CF_PAGES_COMMIT_SHA: revision }, stdio: "pipe",
+    });
+    return JSON.parse(readFileSync(join(dist, "afeiii-release-" + revision + ".json"), "utf8"));
+  };
+  writeFileSync(join(dist, "sw.js"), "fixture worker");
+  const writeMap = date => writeFileSync(join(dist, "sitemap.xml"),
+    `<urlset><url><loc>https://pdf.afeiii.com/</loc><lastmod>${date}</lastmod></url></urlset>`);
+  writeMap("2026-01-01");
+  const previous = build();
+  writeMap("2026-01-02");
+  const current = build();
+  const sha = file => createHash("sha256").update(readFileSync(join(dist, file))).digest("hex");
+  assert.equal(current.revision, revision);
+  assert.equal(current.sw, sha("sw.js"));
+  assert.equal(current.sitemap, sha("sitemap.xml"));
+  assert.notEqual(current.sitemap, previous.sitemap);
+});
 
 test("fifteen canonical pages are crawlable and carry consistent modification dates", () => {
   assert.equal(new Set(paths).size, 15);

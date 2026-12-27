@@ -84,7 +84,7 @@ ${screenshot("image-limit",1180,830,"文件转换设置中，地球样例的图�
       finding: "加 BOM 能帮助 Excel 识别中文。要保留开头的两个零，还得把编号列按文本读入。",
       summary: "两份订单表相差三个字节。分别打开，再按文本导入原文件，对照同一格的城市、订单编号和日期。",
       description: "对照 UTF-8、带 BOM 的 CSV 和指定文本列导入的真实 Excel 结果，解决中文乱码、编号丢零、日期改写和备注错列。",
-      searchTerms: ["CSV 乱码", "Excel 打开 CSV 乱码", "CSV 中文乱码", "前导零丢失", "Excel 编号变数字", "CSV BOM"],
+      searchTerms: ["CSV 乱码", "Excel乱码", "Excel中文乱码", "Excel 打开 CSV 乱码", "CSV 中文乱码", "前导零丢失", "Excel 编号变数字", "CSV BOM"],
       relatedTools: {"tools:json-to-csv": "生成 CSV 后，Excel 为什么显示乱码？"},
       tool: "JSON 转 CSV",
       toolUrl: "https://tools.afeiii.com/json-to-csv",

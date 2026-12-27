@@ -1,5 +1,5 @@
 /** Explicit operation hooks. Never accept content, file names, URLs or errors. */
-export function usageEvent(phase: 'entry' | 'download', tool?: string) {
+export function usageEvent(phase: 'entry' | 'download' | 'format_ok' | 'format_error', tool?: string) {
   if (typeof document === 'undefined' || typeof crypto === 'undefined' || !crypto.randomUUID) {
     return;
   }
@@ -15,20 +15,18 @@ export function usageOperation(tool?: string) {
     }
     document.dispatchEvent(new CustomEvent('afeiii:usage', { detail: { id, phase, tool } }));
   };
+  const finish = (phase: string) => {
+    if (!finished) {
+      finished = true;
+      emit(phase);
+    }
+  };
   emit('start');
   return {
-    success() {
-      if (!finished) {
-        finished = true;
-        emit('success');
-      }
-    },
-    failure() {
-      if (!finished) {
-        finished = true;
-        emit('failure');
-      }
-    },
+    success: () => finish('success'),
+    failure: () => finish('failure'),
+    cancel: () => finish('cancel'),
+    noSaving: () => finish('no_saving'),
     download() {
       emit('download');
     },

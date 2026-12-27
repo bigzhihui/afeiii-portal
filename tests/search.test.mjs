@@ -102,6 +102,26 @@ test("format searches respect direction and input-only formats", () => {
   assert.ok(!search(entries, "JPG 转 PDF").some(e => e.id === "pdf:pdf-to-jpg"));
 });
 
+test("every published title is the first result, including mixed Chinese and Latin text", () => {
+  for (const { id, name } of entries) assert.equal(search(entries, name)[0]?.id, id, name);
+});
+
+test("common task wording, scan intent and file sizes resolve to an applicable result", () => {
+  for (const [id, terms] of Object.entries({
+    "pdf:add-watermark": ["PDF加水印", "ＰＤＦ 加 水印", "为PDF添加水印", "加水印"],
+    "pdf:protect-pdf": ["PDF加密", "给 PDF 加密码", "PDF 设置密码"],
+    "pdf:ocr-pdf": ["OCR", "扫描件转文字", "扫描 PDF 转文字", "pdf ocr", "扫描件识别文字"],
+    "check:ssl": ["SSL检测", "ssl 检查", "证书有效期", "HTTPS证书查询"],
+    "guide:image-under-200kb": ["图片压缩到200KB", "照片压到 200 k", "图片压缩到１００ＫＢ以内", "图片压缩至 1.5 MB"],
+    "guide:excel-csv-encoding": ["Excel乱码", "Excel 中文乱码"],
+    "convert:image": ["图片压缩", "压缩照片"],
+    "pdf:compress-pdf": ["PDF 压缩到 2 MB", "压缩PDF到500k以内"],
+  })) for (const term of terms) assert.equal(search(entries, term)[0]?.id, id, term);
+  assert.deepEqual(search(entries, "扫描件转文字", { site: "resume" }), []);
+  assert.deepEqual(search(entries, "找不到的工具200KB"), []);
+  assert.deepEqual(search(entries, "不支持的格式转PNG"), []);
+});
+
 test("direct utilities rank ahead of guides and site directories", () => {
   assert.equal(entries.length, 239);
   for (const [name, path] of [["图片", "image"], ["音频", "audio"], ["视频", "video"], ["文档", "document"]]) {

@@ -62,13 +62,14 @@ export function engagementCatalog(data) {
 export async function syncEngagement(data, { portal = root, write = false, serverHash } = {}) {
   const catalog = JSON.stringify(engagementCatalog(data), null, 2) + "\n";
   const hash = createHash("sha256").update(catalog).digest("hex");
-  const widget = widgetLinks(await readFile(resolve(portal, "public/engagement/feedbackfin.js"), "utf8"));
+  const widget = widgetLinks(await readFile(resolve(portal, "public/engagement/feedbackfin.js"), "utf8"), data.entries);
   const related = guidesByTool(data.entries);
   const style = await readFile(resolve(portal, "public/engagement/feedbackfin.css"), "utf8");
   const usage = await readFile(resolve(portal, "engagement/usage.ts"), "utf8");
   // Resume uses tabs and double-quoted string literals for TypeScript.
   const resumeUsage = usage.replace(/^(?:  )+/gm, space => "\t".repeat(space.length / 2))
-    .replace(/'([a-z:-]*)'/g, '"$1"');
+    .replace(/'([a-z:_-]*)'/g, '"$1"');
+  const versioner = await readFile(resolve(portal, "scripts/version-assets.mjs"), "utf8");
   const changes = [];
   for (const [site, folder] of Object.entries(locations)) {
     const directory = resolve(portal, folder, "engagement");
@@ -82,7 +83,11 @@ export async function syncEngagement(data, { portal = root, write = false, serve
       const helper = resolve(portal, usageDirs[site], "afeiii-usage.ts");
       if (!(await stat(dirname(helper))).isDirectory()) throw Error("Missing usage directory for " + site);
       const links = linksFor(site, data.entries, related);
+      const buildScript = site === "resume" ? "../version-assets.mjs" : "../scripts/version-assets.mjs";
+      const script = resolve(portal, folder, buildScript);
+      if (!(await stat(dirname(script))).isDirectory()) throw Error("Missing build scripts for " + site);
       files.push(
+        [script, versioner],
         [resolve(dirname(helper), "afeiii-links.json"), JSON.stringify(links, null, site === "resume" ? "\t" : 2) + "\n"],
         [resolve(directory, "feedbackfin.css"), style],
         [helper, site === "resume" ? resumeUsage : usage],

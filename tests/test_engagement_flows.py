@@ -45,13 +45,13 @@ class EngagementFlows(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     @contextmanager
-    def site(self, site, *, denied=False):
+    def site(self, site, *, denied=False, cross_site=False):
         with local_receiver() as (server, store):
             context = self.browser.new_context(locale="zh-CN", service_workers="block",
                                                viewport={"width": 1366, "height": 830})
             try:
                 violations, entries = [], []
-                serve_build(context, site, server, violations, entries)
+                serve_build(context, site, server, violations, entries, cross_site=cross_site)
                 context.set_default_timeout(7500)
                 context.on("weberror", lambda error: violations.append(str(error.error)[:140]))
                 if denied:
@@ -73,6 +73,156 @@ class EngagementFlows(unittest.TestCase):
         self.assertFalse(page.locator(CONSENT).is_checked())
         self.assertTrue(page.locator(CONSENT).is_disabled())
         page.keyboard.press("Escape")
+
+    def test_split_counts_only_requested_actions(self):
+        with self.site("pdf") as (page, store, _):
+            page.goto(origin("pdf") + "/zh/split-pdf")
+            page.locator(BUTTON).click()
+            with receipt(page, "entry"):
+                page.locator(CONSENT).check()
+            page.keyboard.press("Escape")
+            page.locator("#file-input").set_input_files({
+                "name": MARKER + ".pdf", "mimeType": "application/pdf",
+                "buffer": asset("", "/guides/examples/chapter-a.pdf").read_bytes()})
+            page.locator("#page-range").fill("99")
+            with receipt(page, "failure", "split-pdf"):
+                page.locator("#process-btn").click()
+            page.locator("#alert-ok").click()
+            page.locator("#page-range").fill("1")
+            with receipt(page, "success", "split-pdf"), receipt(page, "download"), page.expect_download() as out:
+                page.locator("#process-btn").click()
+            self.assertTrue(out.value.path().read_bytes().startswith(b"%PDF"))
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"entry": 1, "start": 2, "success": 1, "failure": 1, "download": 1})
+
+    def test_ssl_counts_real_job_not_private_result_url(self):
+        import subprocess
+        from check_six_sites import ROOT
+        # Use the actual Astro middleware for the page. All check API replies are local fixtures.
+        html = subprocess.check_output(["node", "--input-type=module", "-e", """
+            import { createServer } from 'node:http';
+            import { handler } from './dist/server/entry.mjs';
+            const server = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
+            await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+            try {
+              const endpoint = 'http://127.0.0.1:' + server.address().port + '/ssl/example.com';
+              const response = await fetch(endpoint, {redirect:'error'});
+              if (!response.ok) throw Error('Local result returned ' + response.status);
+              console.log(await response.text());
+            } finally { server.close(); }
+        """], cwd=ROOT / "web-check", timeout=25)
+        with self.site("check") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.route("**/ssl/example.com", lambda route: route.fulfill(content_type="text/html", body=html))
+            errors = [{"error": "local only"}, {"subject": {"CN": "example.com"}, "issuer": {"O": "test"},
+                                               "valid_from": "Jan 1 00:00:00 2025 GMT", "valid_to": "Jan 1 00:00:00 2028 GMT"}]
+            page.route("**/api/ssl?*", lambda route: route.fulfill(json=errors.pop(0)))
+            for phase in ("failure", "success"):
+                with receipt(page, "start", "ssl"), receipt(page, phase, "ssl"):
+                    page.goto(origin("check") + "/ssl/example.com")
+            self.assertFalse(errors)
+            self.assertEqual({(r["tool"], r["phase"]): r["total"] for r in store.report()["counts"]},
+                             {("ssl", "start"): 2, ("ssl", "failure"): 1, ("ssl", "success"): 1})
+
+    def test_search_counts_actions_not_keystrokes_or_terms(self):
+        with self.site("") as (page, store, _):
+            page.goto(origin("") + "/")
+            field = page.locator("#tool-search")
+            field.fill(MARKER)
+            field.press("Enter")
+            self.assertEqual(store.report()["counts"], [])
+            page.locator(BUTTON).click()
+            with receipt(page, "entry"):
+                page.locator(CONSENT).check()
+            page.keyboard.press("Escape")
+            field.fill("PDF" + MARKER)
+            self.assertEqual([r["phase"] for r in store.report()["counts"]], ["entry"])
+            with receipt(page, "search_empty_pdf", "home"):
+                field.press("Enter")
+            field.press("Enter")
+            field.fill("图片压缩到 200 KB")
+            with receipt(page, "search_hit_image", "home"):
+                field.press("Enter")
+            page.evaluate("window.addEventListener('click', e => e.preventDefault(), {once:true})")
+            with receipt(page, "search_open_image", "home"):
+                page.locator('[data-id="guide:image-under-200kb"] a.tool-link').click()
+            page.locator(BUTTON).click()
+            page.locator(CONSENT).uncheck()
+            page.keyboard.press("Escape")
+            field.fill("SSL检测")
+            field.press("Enter")
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"entry": 1, "search_hit_image": 1, "search_open_image": 1, "search_empty_pdf": 1})
+
+    def test_guides_record_only_configured_clicks_in_the_current_site(self):
+        from test_site_links import PAIRS
+        with self.site("", cross_site=True) as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            pairs = 0
+            for slug, (site, paths) in PAIRS.items():
+                guide = origin("") + "/guides/" + slug + "/"
+                for path in paths:
+                    pairs += 1
+                    tool = origin(site) + path
+                    key = path.strip("/").split("/")[-1] or "home"
+                    for source, target, label, phase in [
+                        (guide, tool, slug, "guide_to_tool"), (tool, guide, key, "tool_to_guide"),
+                    ]:
+                        with self.subTest(source=source, target=target):
+                            page.goto(source, wait_until="networkidle")
+                            page.evaluate("""() => {
+                              window.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault() });
+                              const link = document.createElement('a');
+                              link.href = 'https://afeiii.com/guides/not-in-catalog/';
+                              document.body.append(link); link.click(); link.remove();
+                            }""")
+                            link = page.locator(f'a[href^="{target}"]' if target == guide else f'a[href="{target}"]')
+                            if source == tool and path in ("/zh/merge-pdf", "/zh/compress-pdf"):
+                                link.locator("xpath=ancestor::details/summary").click()
+                            with receipt(page, phase, label) as sent:
+                                link.first.click()
+                            self.assertTrue(sent.value.ok)
+            self.assertEqual(pairs, 17)
+            for phase in ("guide_to_tool", "tool_to_guide"):
+                self.assertEqual(sum(row["total"] for row in store.report()["counts"] if row["phase"] == phase), pairs)
+
+    def test_ats_ignores_example_and_counts_local_checks_without_content(self):
+        with self.site("resume") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.goto(origin("resume") + "/ats-checker", wait_until="networkidle")
+            page.get_by_role("button", name="检测文字版示例").click()
+            page.get_by_text("分数衡量文字提取的可靠性", exact=False).first.wait_for(timeout=25000)
+            self.assertEqual(store.report()["counts"], [])
+            page.reload(wait_until="networkidle")
+            page.locator("textarea").first.fill(MARKER)
+            field = page.locator('input[type="file"][accept*="pdf"]').last
+            sample = {"name": MARKER + ".pdf", "mimeType": "application/pdf", "buffer": b"bad-pdf"}
+            with receipt(page, "start", "ats-checker"), receipt(page, "failure", "ats-checker"):
+                field.set_input_files(sample)
+            page.locator('[role="alert"]:visible').first.wait_for()
+            with receipt(page, "start", "ats-checker"), receipt(page, "success", "ats-checker"):
+                field.set_input_files({**sample, "buffer": asset("", "/guides/examples/text-layer.pdf").read_bytes()})
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"start": 2, "success": 1, "failure": 1})
+
+    def test_json_format_is_separate_from_copy_and_sample(self):
+        with self.site("tools") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            with receipt(page, "entry"):
+                page.goto(origin("tools") + "/json-prettify", wait_until="networkidle")
+            field = page.locator("textarea:visible").first
+            field.focus()
+            field.press("Tab")
+            field.fill('{"test":')
+            with receipt(page, "format_error", "json-prettify"):
+                field.press("Tab")
+            field.fill('{"test":"' + MARKER + '"}')
+            with receipt(page, "format_ok", "json-prettify"):
+                field.press("Tab")
+            field.fill("")
+            field.press("Tab")
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"entry": 1, "format_error": 1, "format_ok": 1})
 
     def test_storage_denied_format_json(self):
         with self.site("tools", denied=True) as (page, _, _):
@@ -255,7 +405,7 @@ class EngagementFlows(unittest.TestCase):
         ]:
             with self.subTest(site=site), self.site(site) as (page, store, _):
                 held = []
-                page.route("**/engagement/catalog.json", lambda route: held.append(route))
+                page.route("**/engagement/catalog-*.json", lambda route: held.append(route))
                 page.goto(origin(site) + start, wait_until="domcontentloaded")
                 page.locator(BUTTON).click()
                 page.locator(MESSAGE).fill(TEXT)
@@ -322,7 +472,7 @@ class EngagementFlows(unittest.TestCase):
     def test_slow_catalog_preserves_each_eligible_visit(self):
         with self.site("tools") as (page, store, entries):
             held = []
-            page.route("**/engagement/catalog.json", lambda route: held.append(route))
+            page.route("**/engagement/catalog-*.json", lambda route: held.append(route))
             page.add_init_script("localStorage.setItem('afeiii-anonymous-usage', 'yes')")
             page.goto(origin("tools") + "/json-prettify", wait_until="domcontentloaded")
             navigate(page, "tools", "/json-to-csv")
@@ -337,7 +487,7 @@ class EngagementFlows(unittest.TestCase):
             self.assertEqual(totals, {"json-prettify": 2, "json-to-csv": 1})
 
     def test_catalog_recovers_on_navigation_or_operation(self):
-        for action in ("navigate", "copy", "withdraw"):
+        for action in ("navigate", "copy", "edit_and_copy", "withdraw"):
             with self.subTest(action=action), self.site("tools") as (page, store, entries):
                 requests = []
 
@@ -347,16 +497,17 @@ class EngagementFlows(unittest.TestCase):
                         return route.fulfill(status=503, json={})
                     route.fallback()
 
-                page.route("**/engagement/catalog.json", catalog)
+                page.route("**/engagement/catalog-*.json", catalog)
                 page.add_init_script("""
                     localStorage.setItem('afeiii-anonymous-usage', 'yes');
                     Object.defineProperty(navigator, 'clipboard', {value: {writeText: async () => {}}});
                 """)
                 page.goto(origin("tools") + "/json-prettify", wait_until="networkidle")
                 self.assertEqual((requests, entries), (["GET"], []))
-                if action == "copy":
-                    page.locator("textarea:visible").first.fill('{"value":"' + MARKER + '"}')
-                    page.locator("code.n-code").filter(has_text=MARKER).first.wait_for()
+                if action in ("copy", "edit_and_copy"):
+                    if action == "edit_and_copy":
+                        page.locator("textarea:visible").first.fill('{"value":"' + MARKER + '"}')
+                        page.locator("code.n-code").filter(has_text=MARKER).first.wait_for()
                     with receipt(page, "entry"), receipt(page, "start"), receipt(page, "success"):
                         page.get_by_role("button", name="复制到剪贴板").first.click()
                 elif action == "withdraw":
@@ -373,8 +524,10 @@ class EngagementFlows(unittest.TestCase):
                 self.assertEqual(requests, ["GET", "GET"])
                 totals = {(row["tool"], row["phase"]): row["total"] for row in store.report()["counts"]}
                 expected = {("json-prettify", "entry"): 1}
-                if action == "copy":
+                if action in ("copy", "edit_and_copy"):
                     expected.update({("json-prettify", "start"): 1, ("json-prettify", "success"): 1})
+                    if action == "edit_and_copy":
+                        expected["json-prettify", "format_ok"] = 1
                 else:
                     if action == "withdraw":
                         expected.clear()
@@ -489,7 +642,7 @@ class EngagementFlows(unittest.TestCase):
                     with receipt(other, "entry"):
                         other.locator(CONSENT).check()
                 held = []
-                page.route("**/engagement/catalog.json", lambda route: held.append(route))
+                page.route("**/engagement/catalog-*.json", lambda route: held.append(route))
                 page.goto(origin("tools") + "/json-prettify", wait_until="domcontentloaded")
                 page.locator(BUTTON).click()
                 if action == "this-tab":

@@ -15,9 +15,44 @@ const nodes = new Map([...list.children].map((node) => [node.dataset.id, node]))
 const pageSize = 12;
 let category = "all";
 let limit = pageSize;
+let counted = false;
+let opened = false;
+
+// Only report an explicit search or a completed input change, never a keystroke.
+// No query or derived identifier leaves this module.
+function searchCategory() {
+  const query = input.value.normalize("NFKC").toLowerCase();
+  if (/pdf|ocr|扫描件/.test(query)) return "pdf";
+  if (/图片|照片|图像|png|jpe?g|webp|heic|gif|avif/.test(query)) return "image";
+  if (/音频|音乐|mp3|wav|flac|aac/.test(query)) return "audio";
+  if (/视频|mp4|webm|mkv|mov格式/.test(query)) return "video";
+  if (/简历|求职|resume|ats/.test(query)) return "resume";
+  if (/网站|证书|域名|检测|ssl|dns|http|hsts/.test(query)) return "check";
+  if (/文档|表格|word|excel|docx|csv|markdown/.test(query)) return "document";
+  if (/json|编码|时间戳|代码|正则|base64|yaml|xml|sql/.test(query)) return "code";
+  return "other";
+}
+
+function countSearch(open = false) {
+  if (!input.value.trim() || !crypto.randomUUID) return;
+  const send = action => document.dispatchEvent(new CustomEvent("afeiii:usage", {
+    detail: { id: crypto.randomUUID(), tool: "home", phase: "search_" + action + "_" + searchCategory() },
+  }));
+  if (!counted) {
+    counted = true;
+    send(empty.hidden ? "hit" : "empty");
+  }
+  if (open && !opened && empty.hidden) {
+    opened = true;
+    send("open");
+  }
+}
 
 function filter(reset = true) {
-  if (reset) limit = pageSize;
+  if (reset) {
+    limit = pageSize;
+    counted = opened = false;
+  }
   const matches = search(entries, input.value.trim(), { category, site: siteSelect.value });
   for (const node of nodes.values()) node.hidden = true;
   const fragment = document.createDocumentFragment();
@@ -40,10 +75,15 @@ function filter(reset = true) {
 
 viewResults?.addEventListener("click", (event) => {
   event.preventDefault();
+  countSearch();
   result.scrollIntoView({ block: "start" });
   result.focus({ preventScroll: true });
 });
 input.addEventListener("input", () => filter());
+input.addEventListener("change", () => countSearch());
+list.addEventListener("click", event => {
+  if (event.target.closest(".catalog-item:not([hidden]) a")) countSearch(true);
+});
 siteSelect.addEventListener("change", () => filter());
 for (const button of buttons) button.addEventListener("click", () => {
   category = button.dataset.filter;
@@ -71,6 +111,7 @@ input.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
   if (event.key === "Enter") {
     event.preventDefault();
+    countSearch();
     const first = search(entries, input.value.trim(), { category, site: siteSelect.value })[0];
     if (first) { nodes.get(first.id).scrollIntoView({ block: "center" }); nodes.get(first.id).querySelector(".tool-link").focus(); }
   }

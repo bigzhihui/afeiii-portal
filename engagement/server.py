@@ -22,7 +22,31 @@ import uuid
 ORIGINS = {"https://afeiii.com": "portal", **{
     "https://" + site + ".afeiii.com": site for site in ("tools", "pdf", "convert", "check", "resume")}}
 PHASES = {"entry", "start", "success", "failure", "download"}
+OUTCOMES = {"success", "failure", "cancel", "no_saving"}
+SEARCH_PHASES = {"search_" + action + "_" + category
+                 for action in ("hit", "empty", "open")
+                 for category in ("image", "audio", "video", "document", "pdf", "code", "check", "resume", "other")}
 ROOT = Path(__file__).resolve().parent
+
+
+def valid_phase(site, tool, phase):
+    if not isinstance(phase, str):
+        return False
+    if phase in PHASES:
+        return True
+    if phase in SEARCH_PHASES:
+        return (site, tool) == ("portal", "home")
+    if phase == "guide_to_tool":
+        return site == "portal" and tool not in {"home", "guides", "about", "privacy", "terms", "other"}
+    if phase == "tool_to_guide":
+        return site != "portal" and tool not in {"other", "about", "privacy", "privacy-policy", "terms"}
+    if phase in {"format_ok", "format_error"}:
+        return (site, tool) == ("tools", "json-prettify")
+    if phase == "no_saving":
+        return (site, tool) == ("pdf", "compress-pdf")
+    if phase == "cancel":
+        return (site, tool) in {("pdf", "compress-pdf"), ("convert", "convert"), ("resume", "ats-checker")}
+    return False
 
 
 def valid_contact(value):
@@ -130,11 +154,13 @@ class Store:
                                (request_id, dt.datetime.now(dt.timezone.utc).isoformat(), site, tool, kind, message.strip(), contact))
             return {"received": True, "id": request_id}
         phase = data.get("phase")
-        if not isinstance(phase, str) or phase not in PHASES:
+        if not valid_phase(site, tool, phase):
             raise Rejected(400, "操作类型无效。")
         self.throttle(ip, channel)
         # This ID belongs to one operation, never a persistent visitor identity.
-        digest = hashlib.sha256((site + ":" + tool + ":" + request_id + ":" + phase).encode()).hexdigest()
+        # The first terminal result wins, even if two requests arrive together.
+        key = "finished" if phase in OUTCOMES else phase
+        digest = hashlib.sha256((site + ":" + tool + ":" + request_id + ":" + key).encode()).hexdigest()
         with self.connect() as db:
             now = int(time.time())
             db.execute("DELETE FROM dedup WHERE expires<?", (now,))

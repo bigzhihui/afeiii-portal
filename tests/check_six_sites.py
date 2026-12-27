@@ -1,5 +1,6 @@
 """Run after all six production builds. Requires Python Playwright, Chrome and Node."""
 from contextlib import closing, contextmanager
+import hashlib
 import http.client
 import json
 import re
@@ -68,14 +69,21 @@ def audit_pages(site):
         html = file.read_text("utf8")
         assert not AD.search(html), (site, path)
         assert "<title" in html and "<h1" in html, (site, path)
-        # PDF uses content hashes. Check what each HTML page actually loads.
+        # Verify imports using the emitted bytes, including the nested catalog.
         for extension in ("js", "css"):
-            refs = re.findall(r"/engagement/feedbackfin(?:-[a-zA-Z0-9_-]+)?\." + extension, html)
+            refs = re.findall(r"/engagement/feedbackfin-[a-f0-9]{12}\." + extension, html)
             assert len(refs) == 1, (site, path, extension, refs)
             if refs[0] not in checked_assets:
                 built = asset(site, refs[0])
                 source = ROOT / "portal/public/engagement" / ("feedbackfin." + extension)
-                assert built and built.read_text("utf8") == source.read_text("utf8"), (site, path, refs)
+                content = source.read_text("utf8")
+                if extension == "js":
+                    data = (ROOT / "portal/public/engagement/catalog.json").read_text("utf8").encode()
+                    link = "/engagement/catalog-" + hashlib.sha256(data).hexdigest()[:12] + ".json"
+                    assert asset(site, link) and asset(site, link).read_bytes() == data, (site, link)
+                    content = content.replace("/engagement/catalog.json", link)
+                assert built and built.read_bytes() == content.encode(), (site, path, refs)
+                assert hashlib.sha256(content.encode()).hexdigest()[:12] in refs[0], refs
                 checked_assets.add(refs[0])
         assert "noindex" not in " ".join(re.findall(r'<meta[^>]+robots[^>]+>', html, re.I)).lower(), path
     if site == "pdf":
@@ -186,6 +194,50 @@ def check_merge_counts(page, store):
         "entry": 2, "start": 2, "success": 1, "failure": 1, "download": 1,
     }, rows
     print("pdf merge output, failure and event counts OK", flush=True)
+    check_compression(page, event.value.path(), store)
+
+
+def check_compression(page, merged, store):
+    from zipfile import ZipFile
+    examples = ROOT / "portal/public/guides/examples"
+    tiny = merged.read_bytes()
+    files = [{"name": "book.pdf", "mimeType": "application/pdf", "buffer": tiny}]
+    downloads = []
+    def capture(download):
+        downloads.append(download)
+    page.on("download", capture)
+
+    def run_compression(items):
+        page.goto(origin("pdf") + "/zh/compress-pdf")
+        page.locator("#file-input").set_input_files(items)
+        page.locator("#compression-algorithm").select_option("photon")
+        page.locator("#process-btn").click()
+        page.locator("#alert-ok").wait_for(timeout=30000)
+
+    run_compression(files)
+    assert "未自动下载" in page.locator("#alert-message").inner_text(), "larger PDF was automatically downloaded or missing the warning"
+    assert not downloads, "larger PDF was downloaded automatically"
+    with receipt(page, "download", "compress-pdf"), page.expect_download() as out:
+        page.locator("#download-compression-result").click()
+    assert out.value.path().stat().st_size > len(tiny)
+    assert_two_page_pdf(out.value.path())
+    print("PDF manual download (bytes)", len(tiny), out.value.path().stat().st_size, flush=True)
+    with receipt(page, "no_saving", "compress-pdf"):
+        run_compression(files * 2)
+    assert len(downloads) == 1, "larger batch was downloaded automatically"
+    with receipt(page, "download", "compress-pdf"), page.expect_download() as out:
+        page.locator("#download-compression-result").click()
+    with ZipFile(out.value.path()) as zipped:
+        assert len(set(zipped.namelist())) == 2
+        assert all(zipped.read(name).startswith(b"%PDF") for name in zipped.namelist())
+    source = examples / "page-break.pdf"
+    with receipt(page, "success", "compress-pdf"), receipt(page, "download", "compress-pdf"), page.expect_download() as out:
+        run_compression([source])
+    assert out.value.path().stat().st_size < source.stat().st_size
+    assert not page.locator("#download-compression-result:visible").count()
+    counts = {r["phase"]: r["total"] for r in store.report()["counts"] if r["tool"] == "compress-pdf"}
+    assert counts == {"start": 3, "no_saving": 2, "success": 1, "download": 3, "entry": 3}, counts
+    page.remove_listener("download", capture)
 
 
 def check_tools(page):

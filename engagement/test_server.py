@@ -150,6 +150,37 @@ class FeedbackTests(unittest.TestCase):
         self.rejected(400, {**item, "phase": "file_name"}, "events", "https://convert.afeiii.com")
         self.rejected(400, {**item, "filename": "SECRET.pdf"}, "events", "https://convert.afeiii.com")
 
+    def test_scoped_business_counts_and_first_outcome_win(self):
+        store = Store(self.root / "business", Path(__file__).resolve().parents[1] / "public/engagement/catalog.json")
+        for site, tool, phase in [
+            ("portal", "home", "search_hit_pdf"), ("portal", "home", "search_empty_other"),
+            ("portal", "home", "search_open_image"), ("portal", "image-under-200kb", "guide_to_tool"),
+            ("tools", "json-prettify", "tool_to_guide"), ("tools", "json-prettify", "format_ok"),
+            ("tools", "json-prettify", "format_error"), ("pdf", "compress-pdf", "no_saving"),
+            ("convert", "convert", "cancel"), ("resume", "ats-checker", "success"),
+            ("check", "ssl", "success"),
+        ]:
+            origin = next(o for o, s in ORIGINS.items() if s == site)
+            event = {"id": str(uuid.uuid4()), "site": site, "tool": tool, "phase": phase}
+            for _ in range(2):
+                store.receive(origin, "events", event, "127.0.0.1")
+            if phase in {"no_saving", "cancel", "success"}:
+                store.receive(origin, "events", {**event, "phase": "failure"}, "127.0.0.1")
+        rows = store.report()["counts"]
+        self.assertEqual(len(rows), 11)
+        self.assertTrue(all(row["total"] == 1 and row["phase"] != "failure" for row in rows))
+        for site, tool, phase in [
+            ("portal", "home", "search_empty_my-query"), ("portal", "home", "guide_to_tool"),
+            ("portal", "about", "search_hit_pdf"), ("portal", "privacy", "guide_to_tool"),
+            ("pdf", "merge-pdf", "no_saving"), ("pdf", "home", "format_error"),
+            ("tools", "json-diff", "format_ok"), ("tools", "home", "search_open_image"),
+            ("resume", "privacy", "tool_to_guide"), ("portal", "home", "cancel"),
+        ]:
+            origin = next(o for o, s in ORIGINS.items() if s == site)
+            with self.assertRaises(Rejected):
+                store.receive(origin, "events", {"id": str(uuid.uuid4()), "site": site, "tool": tool,
+                                                 "phase": phase}, "127.0.0.1")
+
     def test_parallel_retries_count_once(self):
         data = {"id": str(uuid.uuid4()), "site": "convert", "tool": "convert", "phase": "success"}
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:

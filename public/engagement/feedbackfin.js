@@ -15,6 +15,7 @@
     'check.afeiii.com': { id: 'check', privacy: '/privacy-policy' },
     'convert.afeiii.com': { id: 'convert', privacy: '/privacy/' },
   };
+  const guidePairs = [["https://afeiii.com/guides/image-format-conversion/","https://convert.afeiii.com/image/"],["https://afeiii.com/guides/merge-compress-pdf/","https://pdf.afeiii.com/zh/merge-pdf"],["https://afeiii.com/guides/merge-compress-pdf/","https://pdf.afeiii.com/zh/compress-pdf"],["https://afeiii.com/guides/json-formatting/","https://tools.afeiii.com/json-prettify"],["https://afeiii.com/guides/resume-create-export/","https://resume.afeiii.com/"],["https://afeiii.com/guides/resume-create-export/","https://resume.afeiii.com/ats-checker"],["https://afeiii.com/guides/website-check-report/","https://check.afeiii.com/"],["https://afeiii.com/guides/website-check-report/","https://check.afeiii.com/dns"],["https://afeiii.com/guides/website-check-report/","https://check.afeiii.com/ssl"],["https://afeiii.com/guides/website-check-report/","https://check.afeiii.com/status"],["https://afeiii.com/guides/website-check-report/","https://check.afeiii.com/redirects"],["https://afeiii.com/guides/pdf-text-ocr/","https://pdf.afeiii.com/zh/ocr-pdf"],["https://afeiii.com/guides/pdf-text-ocr/","https://pdf.afeiii.com/zh/pdf-to-text"],["https://afeiii.com/guides/image-under-200kb/","https://convert.afeiii.com/image/"],["https://afeiii.com/guides/excel-csv-encoding/","https://tools.afeiii.com/json-to-csv"],["https://afeiii.com/guides/mp4-no-sound/","https://convert.afeiii.com/video/"],["https://afeiii.com/guides/word-pdf-layout/","https://pdf.afeiii.com/zh/page-dimensions"]];
   // End generated links
   const { id: site, privacy: privacyPath } = sites[location.hostname] ?? {};
   if (!site || location.pathname.startsWith('/search-admin')) return;
@@ -34,7 +35,7 @@
       submit: '发送反馈',
       email: '也可发送邮件',
       preference:
-        '允许匿名操作统计（仅本站，记录进入、开始、成功、失败和触发下载，不含输入内容）',
+        '允许匿名操作统计（仅本站，记录进入、搜索类别与命中情况、指南跳转、操作结果和触发下载，不含输入内容）',
       blocked: ' 浏览器已启用 DNT 或 GPC，统计已关闭。',
       noStorage: ' 无法保存偏好，本页不发送操作统计。',
       length: '问题描述请填写 5–2000 个字符。',
@@ -67,7 +68,7 @@
       submit: 'Send feedback',
       email: 'Or email us',
       preference:
-        'Allow anonymous counts on this site only (page entry, start, success, failure and download requests). No input content is sent.',
+        'Allow anonymous counts on this site only (page visits, search categories and matches, guide clicks, operation results and download requests). No input content is sent.',
       blocked: ' DNT or GPC is active. Counts are off.',
       noStorage:
         ' This preference cannot be saved. Counts are off on this page.',
@@ -104,7 +105,7 @@
       submit: 'إرسال الملاحظات',
       email: 'أو راسلنا بالبريد',
       preference:
-        'السماح بإحصاءات مجهولة لهذا الموقع فقط (دخول الصفحة والبدء والنجاح والفشل وطلب التنزيل، دون محتوى المدخلات).',
+        'السماح بإحصاءات مجهولة لهذا الموقع فقط (زيارة الصفحة وفئات البحث ونتائجه ونقرات الأدلة ومراحل العمليات ونتائجها وطلبات التنزيل، دون محتوى المدخلات).',
       blocked: ' أوقف المتصفح الإحصاءات عبر DNT أو GPC.',
       noStorage: ' تعذر حفظ التفضيل. الإحصاءات متوقفة في هذه الصفحة.',
       length: 'اكتب وصفًا يتراوح طوله بين 5 و2000 حرف.',
@@ -140,7 +141,8 @@
       ? '/' + locale + privacyPath
       : privacyPath;
   const endpoint = 'https://afeiii.com/engagement/v1/';
-  const phases = new Set(['entry', 'start', 'success', 'failure', 'download']);
+  const outcomes = new Set(['success', 'failure', 'cancel', 'no_saving']);
+  const phases = new Set(['entry', 'start', 'download', 'guide_to_tool', 'tool_to_guide', 'format_ok', 'format_error', ...outcomes]);
   const preferenceKey = 'afeiii-anonymous-usage';
   const privacy = () =>
     navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
@@ -258,6 +260,7 @@
       body: JSON.stringify(payload),
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      keepalive: channel === 'events',
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok)
@@ -267,7 +270,10 @@
     return result;
   }
   function usage(detail) {
-    if (!detail || !phases.has(detail.phase) || !allowed()) return false;
+    if (!detail || !allowed() || typeof detail.phase !== 'string') return false;
+    const search = site === 'portal' && detail.tool === 'home' &&
+      /^search_(hit|empty|open)_(image|audio|video|document|pdf|code|check|resume|other)$/.test(detail.phase);
+    if (!search && !phases.has(detail.phase)) return false;
     const { id, phase } = detail;
     if (
       typeof id !== 'string' ||
@@ -294,7 +300,7 @@
     }
     if (!Object.hasOwn(catalog[site], tool)) return false;
     if (phase !== 'entry') {
-      const terminal = phase === 'success' || phase === 'failure';
+      const terminal = outcomes.has(phase);
       if (terminal && !prior?.phases.has('start')) return false;
       const operation = prior || { tool, phases: new Set() };
       const key = terminal ? 'finished' : phase;
@@ -569,6 +575,22 @@
     ) {
       event.preventDefault();
       window.feedbackfin.open();
+      return;
+    }
+    if (!(event.target instanceof Element) || !crypto.randomUUID || !allowed()) return;
+    const anchor = event.target.closest('a[href]');
+    if (!anchor || (site === 'portal' && !anchor.closest('.guide-article'))) return;
+    const from = location.origin + location.pathname;
+    const to = anchor.origin + anchor.pathname;
+    const forward = site === 'portal';
+    if (guidePairs.some(([guide, tool]) => forward
+      ? from === guide && to === tool
+      : from === tool && to === guide)) {
+      usage({
+        id: crypto.randomUUID(),
+        tool: pageKey(),
+        phase: forward ? 'guide_to_tool' : 'tool_to_guide',
+      });
     }
   });
   const trigger = node('button', copy.title, {

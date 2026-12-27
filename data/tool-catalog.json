@@ -2369,7 +2369,12 @@
       "url": "https://pdf.afeiii.com/zh/add-watermark",
       "aliases": [
         "Add Watermark",
-        "add watermark"
+        "add watermark",
+        "PDF加水印",
+        "PDF添加水印",
+        "给PDF加水印",
+        "为PDF添加水印",
+        "加水印"
       ],
       "kind": "tool"
     },
@@ -2988,7 +2993,14 @@
       "url": "https://pdf.afeiii.com/zh/ocr-pdf",
       "aliases": [
         "OCR PDF",
-        "ocr pdf"
+        "ocr pdf",
+        "OCR",
+        "PDF OCR",
+        "扫描件转文字",
+        "扫描PDF转文字",
+        "扫描件识别文字",
+        "扫描件文字识别",
+        "PDF文字识别"
       ],
       "kind": "tool"
     },
@@ -3380,7 +3392,12 @@
       "url": "https://pdf.afeiii.com/zh/protect-pdf",
       "aliases": [
         "Protect PDF",
-        "protect pdf"
+        "protect pdf",
+        "PDF加密",
+        "PDF加密码",
+        "给PDF加密码",
+        "PDF设置密码",
+        "PDF密码保护"
       ],
       "kind": "tool"
     },
@@ -3681,7 +3698,12 @@
         "uyvy",
         "ycbcr",
         "ycbcra",
-        "yuv"
+        "yuv",
+        "图片压缩",
+        "压缩图片",
+        "照片压缩",
+        "压缩照片",
+        "图片瘦身"
       ],
       "kind": "shared",
       "inputs": [
@@ -4255,6 +4277,12 @@
         "ssl",
         "SSL 证书检测",
         "SSL 证书查询",
+        "SSL检测",
+        "SSL检查",
+        "HTTPS证书检测",
+        "HTTPS证书查询",
+        "证书有效期",
+        "证书过期查询",
         "SSL 证书"
       ],
       "kind": "tool"
@@ -4758,6 +4786,8 @@
         "教程",
         "使用指南",
         "CSV 乱码",
+        "Excel乱码",
+        "Excel中文乱码",
         "Excel 打开 CSV 乱码",
         "CSV 中文乱码",
         "前导零丢失",

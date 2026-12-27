@@ -41,6 +41,9 @@ test("six-site check is read-only, repairs are explicit, shared assets include P
   const hooks = ["tools/src", "bentopdf/src/js", "vert/src/lib", "reactive-resume/apps/web/src/lib", "web-check/src/client"];
   await mkdir(join(portal, "engagement"), { recursive: true });
   await writeFile(join(portal, "engagement/usage.ts"), usage);
+  const versioner = await readFile("scripts/version-assets.mjs", "utf8");
+  for (const path of paths) await mkdir(join(workspace, path, "../scripts"), { recursive: true });
+  await writeFile(join(portal, "scripts/version-assets.mjs"), versioner);
   for (const path of hooks) await mkdir(join(workspace, path), { recursive: true });
   for (const dir of dirs) {
     await mkdir(dir, { recursive: true });
@@ -66,6 +69,8 @@ test("six-site check is read-only, repairs are explicit, shared assets include P
     assert.equal(await readFile(join(dir, "feedbackfin.js"), "utf8"), widget);
     assert.equal(await readFile(join(dir, "feedbackfin.css"), "utf8"), style);
   }
+  assert.equal(await readFile(join(workspace, "reactive-resume/apps/web/version-assets.mjs"), "utf8"), versioner);
+  assert.equal(await readFile(join(workspace, "bentopdf/scripts/version-assets.mjs"), "utf8"), versioner);
   assert.equal(await readFile(join(pdf, "NOTICE.txt"), "utf8"), "preserve me");
   for (const path of hooks) {
     const source = await readFile(join(workspace, path, "afeiii-usage.ts"), "utf8");

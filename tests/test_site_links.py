@@ -11,14 +11,14 @@ from check_six_sites import (BUILDS, PRIVACY, ROOT, asset, local_receiver, origi
 
 
 class Anchors(HTMLParser):
-    def __init__(self, site, path):
+    def __init__(self, site, path, html=None):
         super().__init__()
         self.links = []
         self.nav = None
         self.menus = []
         self.language = None
         self.base = origin(site) + path
-        self.feed(asset(site, path).read_text("utf8"))
+        self.feed(asset(site, path).read_text("utf8") if html is None else html)
 
     def handle_starttag(self, tag, attrs):
         if tag == "html":

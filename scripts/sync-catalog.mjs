@@ -32,6 +32,11 @@ function toolTranslations(source) {
 const aliases = {
   "remove-annotations": ["删除批注", "移除批注", "删除注释"],
   dns: ["DNS查询", "DNS检测"],
+  ssl: ["SSL检测", "SSL检查", "HTTPS证书检测", "HTTPS证书查询", "证书有效期", "证书过期查询"],
+  "add-watermark": ["PDF加水印", "PDF添加水印", "给PDF加水印", "为PDF添加水印", "加水印"],
+  "protect-pdf": ["PDF加密", "PDF加密码", "给PDF加密码", "PDF设置密码", "PDF密码保护"],
+  "ocr-pdf": ["OCR", "PDF OCR", "扫描件转文字", "扫描PDF转文字", "扫描件识别文字", "扫描件文字识别", "PDF文字识别"],
+  image: ["图片压缩", "压缩图片", "照片压缩", "压缩照片", "图片瘦身"],
   "json-prettify": ["格式化JSON", "JSON格式化", "JSON美化", "整理JSON", "json format"],
   "json-diff": ["JSON对比", "比较JSON", "JSON比较", "比较两份JSON", "json diff"],
   "merge-pdf": ["PDF合并", "合并PDF", "拼接PDF", "多份PDF合成一份"],
