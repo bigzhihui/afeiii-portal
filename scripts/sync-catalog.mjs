@@ -1,6 +1,7 @@
 import { access, readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sites, supportEmail } from "./site-links.mjs";
 import { syncEngagement } from "./sync-engagement.mjs";
 import { hasLocalizedRoute, translationKeyForFile } from "../../bentopdf/src/js/i18n/page-routes.js";
 import { parseArgs } from "node:util";
@@ -68,7 +69,7 @@ for (const variable of new Set(registered)) {
   const key = source.match(/name:\s*translate\('tools\.([^']+)\.title'\)/)?.[1] ?? folder;
   if (!path || !key || !zh[key]?.title || !zh[key]?.description) throw Error(`Unparsed tool: ${folder}`);
   const keywords = [...(source.match(/keywords:\s*\[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  add({ id: `tools:${path.slice(1)}`, site: "tools", category: path.includes("pdf") ? "documents" : /qr-code|camera|svg-placeholder/.test(path) ? "media" : "development", name: zh[key].title, description: zh[key].description, url: `https://tools.afeiii.com${path}`, aliases: [en[key]?.title ?? "", path.slice(1).replaceAll("-", " "), ...keywords], kind: path === "/pdf-translate" ? "external" : path === "/more-pdf-tools" ? "directory" : "tool" });
+  add({ id: `tools:${path.slice(1)}`, site: "tools", category: path.includes("pdf") ? "documents" : /qr-code|camera|svg-placeholder/.test(path) ? "media" : "development", name: zh[key].title, description: zh[key].description, url: new URL(path, sites.tools.home).href, aliases: [en[key]?.title ?? "", path.slice(1).replaceAll("-", " "), ...keywords], kind: path === "/pdf-translate" ? "external" : path === "/more-pdf-tools" ? "directory" : "tool" });
 }
 
 const config = JSON.parse(await read("bentopdf/cloudflare/pages-config.json"));
@@ -82,7 +83,7 @@ for (const slug of pdfSlugs) {
   if (!key || !pdfZh[key]?.name || !pdfZh[key]?.subtitle) throw Error(`Untranslated PDF tool: ${slug}`);
   const english = pdfSource.match(new RegExp(`href:[^\\n]+?'${slug}\\.html',[\\s\\S]*?name:\\s*'([^']+)'`))?.[1] ?? slug.replaceAll("-", " ");
   const localized = hasLocalizedRoute(slug, "zh", pdfZh);
-  add({ id: `pdf:${slug}`, site: "pdf", category: "documents", name: pdfZh[key].name, description: pdfZh[key].subtitle, url: `https://pdf.afeiii.com/${localized ? "zh/" : ""}${slug}`, aliases: [english, slug.replaceAll("-", " ")], kind: "tool" });
+  add({ id: `pdf:${slug}`, site: "pdf", category: "documents", name: pdfZh[key].name, description: pdfZh[key].subtitle, url: `${sites.pdf.home}${localized ? "zh/" : ""}${slug}`, aliases: [english, slug.replaceAll("-", " ")], kind: "tool" });
 }
 
 for (const [id, name, files, words, description] of [
@@ -111,14 +112,20 @@ for (const [id, name, files, words, description] of [
   }
   if (!inputs.size || !outputs.size) throw Error(`Missing conversion formats: ${id}`);
   add({ id: `convert:${id}`, site: "convert", category: id === "document" ? "documents" : "media", name, description,
-    url: `https://convert.afeiii.com/${id}/`, aliases: [...words, ...inputs, ...outputs], kind: "shared",
+    url: `${sites.convert.home}${id}/`, aliases: [...words, ...inputs, ...outputs], kind: "shared",
     inputs: [...inputs], outputs: [...outputs] });
+}
+// The resume server also uses its brand settings, independent of the frontend build.
+const brand = await read("reactive-resume/packages/utils/src/brand.ts");
+if (!brand.includes(`export const supportEmail = "${supportEmail}"`) ||
+    !brand.includes(`export const appUrl = "${new URL(sites.resume.home).origin}"`)) {
+  throw Error("Resume brand URL or support email differs from the shared links");
 }
 add({ id: "resume:ats-checker", site: "resume", category: "career", name: "ATS 简历检查器",
   description: "在浏览器中检查 PDF 文字、阅读顺序与岗位关键词，无需登录。导入编辑器后才保存到账号。",
-  url: "https://resume.afeiii.com/ats-checker", aliases: ["ATS", "ATS 简历检查", "简历检查器", "简历检测", "ATS 检测", "简历关键词匹配"], kind: "tool" });
-add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: "https://resume.afeiii.com/", aliases: ["简历", "简历模板", "制作简历", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
-add({ id: "check:website", site: "check", category: "development", name: "网站综合检测", description: "输入公开网址，检查 DNS、SSL 证书、HTTP、SEO、安全头和网站配置。", url: "https://check.afeiii.com/", aliases: ["网站检测", "域名检测", "证书查询", "SSL检查", "DNS查询", "HTTP响应头", "robots", "robots.txt", "SEO", "HSTS", "CAA", "sitemap", "安全头", "重定向", "邮件配置", "IP查询", "网站性能", "website check"], kind: "shared" });
+  url: sites.resume.home + "ats-checker", aliases: ["ATS", "ATS 简历检查", "简历检查器", "简历检测", "ATS 检测", "简历关键词匹配"], kind: "tool" });
+add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: sites.resume.home, aliases: ["简历", "简历模板", "制作简历", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
+add({ id: "check:website", site: "check", category: "development", name: "网站综合检测", description: "输入公开网址，检查 DNS、SSL 证书、HTTP、SEO、安全头和网站配置。", url: sites.check.home, aliases: ["网站检测", "域名检测", "证书查询", "SSL检查", "DNS查询", "HTTP响应头", "robots", "robots.txt", "SEO", "HSTS", "CAA", "sitemap", "安全头", "重定向", "邮件配置", "IP查询", "网站性能", "website check"], kind: "shared" });
 
 const checkConfig = JSON.parse(await read("web-check/site-config.json"));
 function field(source, key, slug) {
@@ -144,7 +151,7 @@ for (const [, slug, source] of categories) {
 }
 const { guides } = await import("./guides.mjs");
 for (const guide of guides) {
-  add({ id: `guide:${guide.slug}`, site: "portal", category: guide.slug.includes("pdf") ? "documents" : /image|mp4/.test(guide.slug) ? "media" : guide.slug.includes("resume") ? "career" : "development", name: guide.title, description: guide.description, url: `https://afeiii.com${guide.path}`, aliases: ["教程", "使用指南", ...guide.searchTerms, guide.question, ...Object.values(guide.relatedTools)], kind: "guide" });
+  add({ id: `guide:${guide.slug}`, site: "portal", category: guide.slug.includes("pdf") ? "documents" : /image|mp4/.test(guide.slug) ? "media" : guide.slug.includes("resume") ? "career" : "development", name: guide.title, description: guide.description, url: new URL(guide.path, sites.portal.home).href, aliases: ["教程", "使用指南", ...guide.searchTerms, guide.question, ...Object.values(guide.relatedTools)], kind: "guide" });
 }
 const catalog = { version: 1, coverage: { tools: new Set(registered).size, pdf: pdfSlugs.length, convert: 4, resume: 2, check: entries.filter((e) => e.site === "check").length, guides: guides.length }, excludedPdf: [...excluded].sort(), entries };
 const output = `${JSON.stringify(catalog, null, 2)}\n`;

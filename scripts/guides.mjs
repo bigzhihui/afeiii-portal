@@ -162,7 +162,7 @@ ${screenshot("json-error", 640, 715, "city 和 n 之间缺逗号时，输入框�
   {
     slug: "resume-create-export",
     finding: "先检查分页，再用文字版和图片版对照，看哪些经历能被读出来。",
-    relatedTools: {"resume:editor": "导出简历后要检查什么？"},
+    relatedTools: {"resume:editor": "导出简历后要检查什么？", "resume:ats-checker": "怎样核对 ATS 识别出的文字和关键词？"},
     modified: "2026-12-22",
     title: "在线简历怎么制作并导出 PDF？从建档到分享",
     shortTitle: "做好简历，检查后再投递",
@@ -203,7 +203,13 @@ ${screenshot("resume-scan", 1180, 530, "同一份简历的图片版得 10 分，
     slug: "website-check-report",
     finding: "同一篇指南，带 www 返回 301，去掉 www 返回 200。",
     modified: "2026-12-22",
-    relatedTools: {"check:website": "怎么看 DNS 和证书结果？"},
+    relatedTools: {
+      "check:website": "怎么看 DNS 和证书结果？",
+      "check:dns": "域名解析失败，先查哪里？",
+      "check:ssl": "证书有效，为什么浏览器仍然报警？",
+      "check:status": "网页能打开，为什么检测结果是 301？",
+      "check:redirects": "重定向后，怎么确认访问的是原来的页面？",
+    },
     title: "网站检测报告怎么看？DNS、SSL、HTTP 与配置提醒",
     shortTitle: "看懂网站检测，找到排查顺序",
     category: "网站检测",
@@ -227,7 +233,7 @@ ${screenshot("resume-scan", 1180, 530, "同一份简历的图片版得 10 分，
 ${screenshot("report", 600, 427, "带 www 的指南网址返回 301，跳转一次后主域名同一路径返回 200", "先比对两行地址的路径，再看最终状态码。下方的“下载 JSON”可以保留这次结果。")}
 <p>这个例子里，收藏最终地址就能少一次跳转。如果文章被送到了首页，即使最后也是 200，读者依然找不到原文。此时要检查路径映射。若最后是 404，先核对文章是否搬迁，再决定要不要改跳转规则。</p>
 <aside class="guide-note"><strong>留档前看清按钮</strong><p>“下载 JSON”会保存到本机。“在线查看”会将报告内容提交给第三方 JSON Hero。报告可能含网址，转发前请先检查。需要在本机展开字段时，可参考<a href="/guides/json-formatting/#steps">JSON 格式化步骤</a>。</p></aside></section>
-<section id="order"><h2>按访问链路安排排查顺序</h2><ol class="guide-steps"><li><strong>先看 DNS。</strong>出现找不到域名或 <code>ENOTFOUND</code> 时，先核对输入拼写、域名状态与解析记录，再继续看网页内容。CDN 或代理的公网地址可能与源站 IP 不同。</li><li><strong>再看 SSL 证书。</strong>核对是否受信任、证书覆盖的域名和到期日期。子域名不匹配、证书过期等问题，需要在对应服务或代理层处理。</li><li><strong>查看 HTTP 状态和跳转。</strong>200 表示本次请求得到成功响应，还要查看是否是预期页面；HTTP 转 HTTPS、www 转主域名可能是有意设置的跳转。</li><li><strong>查看标题、canonical、robots 与 sitemap。</strong>确认网页描述和规范网址符合用途，抓取规则允许访问需要公开的页面，站点地图使用实际存在的地址。</li><li><strong>最后评估安全头和其他建议。</strong>按实际需要逐项修改、测试和复测。HSTS 的子域名或预加载选项等设置，需先确认整个相关范围都支持 HTTPS。</li></ol><p>允许抓取、能读取 sitemap，只说明提供了访问和发现入口。搜索引擎的实际收录与展示还需要在相应站长平台查看。<a href="https://developers.google.com/search/docs/crawling-indexing/robots/intro?hl=zh-cn">Google 的 robots.txt 说明</a>也区分了抓取控制与搜索结果处理。</p></section>
+<section id="order"><h2>按访问链路安排排查顺序</h2><ol class="guide-steps"><li><strong>先看<a href="https://check.afeiii.com/dns">DNS 解析</a>。</strong>出现找不到域名或 <code>ENOTFOUND</code> 时，先核对输入拼写、域名状态与解析记录，再继续看网页内容。CDN 或代理的公网地址可能与源站 IP 不同。</li><li><strong>再看<a href="https://check.afeiii.com/ssl">SSL 证书</a>。</strong>核对是否受信任、证书覆盖的域名和到期日期。子域名不匹配、证书过期等问题，需要在对应服务或代理层处理。</li><li><strong>查看 HTTP 状态和跳转。</strong>200 表示本次请求得到成功响应，还要查看是否是预期页面；HTTP 转 HTTPS、www 转主域名可能是有意设置的跳转。</li><li><strong>查看标题、canonical、robots 与 sitemap。</strong>确认网页描述和规范网址符合用途，抓取规则允许访问需要公开的页面，站点地图使用实际存在的地址。</li><li><strong>最后评估安全头和其他建议。</strong>按实际需要逐项修改、测试和复测。HSTS 的子域名或预加载选项等设置，需先确认整个相关范围都支持 HTTPS。</li></ol><p>允许抓取、能读取 sitemap，只说明提供了访问和发现入口。搜索引擎的实际收录与展示还需要在相应站长平台查看。<a href="https://developers.google.com/search/docs/crawling-indexing/robots/intro?hl=zh-cn">Google 的 robots.txt 说明</a>也区分了抓取控制与搜索结果处理。</p></section>
 <section id="faq"><h2>常见问题</h2>${faq([
       ["我的浏览器能打开，为什么检测端失败？", "你的设备与检测服务器可能处在不同网络位置。DNS、访问限制、超时或站点防护都可能影响结果。记录网址、时间和失败项目，再结合服务日志或其他网络位置检查。"],
       ["提醒很多，是否说明网站已经被入侵？", "报告基于公开响应和规则生成配置建议。确认入侵需要其他证据；本工具也不覆盖源码审计、登录后的权限或全部漏洞检查。先看每条说明，再按实际情况排查。"],

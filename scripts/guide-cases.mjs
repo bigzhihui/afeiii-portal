@@ -19,7 +19,7 @@ export function practicalGuides(screenshot, faq) {
 <section id="check"><h2>先在两份清单里找 48273</h2>
 <p>仓库发来一页盘点单，你想把订单号复制到表格里。鼠标一拖，整页变蓝。换个阅读器试试，还是选不中那个数字。</p>
 <p>分别打开<a href="/guides/examples/text-layer.pdf" download>文字版清单</a>和<a href="/guides/examples/scan-layer.pdf" download>模拟扫描件</a>。我把第一份按三倍尺寸渲染成图片，再原样放回同样大的 PDF 页面。字的位置没变，第二份文件里只剩一张图。</p>
-<ol class="guide-steps"><li>在阅读器里按 Ctrl + F，Mac 上用 Command + F，输入 <code>48273</code>。别把文件名或浏览器历史里的命中当成页内结果。</li><li>只选中货架号 <code>B12</code>，试着粘贴进纯文本编辑器。能选到准确的字符，就可以先跳过 OCR。</li><li>如果能框选，粘贴后却全是乱码，换一个阅读器对照。文字编码映射异常和整页只有图片，表现可能很像。</li></ol>
+<ol class="guide-steps"><li>在阅读器里按 Ctrl + F，Mac 上用 Command + F，输入 <code>48273</code>。别把文件名或浏览器历史里的命中当成页内结果。</li><li>只选中货架号 <code>B12</code>，试着粘贴进纯文本编辑器。能选到准确的字符，可以用<a href="https://pdf.afeiii.com/zh/pdf-to-text">PDF 转文本</a>提取整份清单，跳过 OCR。</li><li>如果能框选，粘贴后却全是乱码，换一个阅读器对照。文字编码映射异常和整页只有图片，表现可能很像。</li></ol>
 <aside class="guide-note"><strong>先确认文件权限</strong><p>阅读器明确提示禁止复制或要求密码时，请向文档所有者索取允许使用的版本。这里用的是自己制作的未加密清单。</p></aside></section>
 <section id="recognize"><h2>让 OCR 读这一页</h2>
 <p>在识别页选择 <code>scan-layer.pdf</code>。样例印的是英文，所以在“文档中的语言”里勾选英语，保留默认高级设置，点“开始 OCR”。界面是中文也不影响语言选择。第一次使用要等识别组件和语言数据加载完。</p>
@@ -47,7 +47,7 @@ ${screenshot("ocr-read",1082,409,"识别结果显示订单号 48273、货架 B12
       summary: "上传框同时要求 1280 像素和 200 KB，先别急着缩图。用同一张地球照片做五次导出，看看从哪一档开始满足限制。",
       description: "用可下载的 1280 像素照片实测 JPG 质量 98、90、80、70、60 的文件大小，核对像素、细节和 200 KB 上传限制。",
       searchTerms: ["图片压到200KB", "图片压缩到200k", "照片太大无法上传", "图片超过200KB", "JPG 控制大小"],
-      relatedTools: {},
+      relatedTools: {"convert:image": "图片超过 200 KB，怎么调 JPG 质量？"},
       tool: "图片格式转换",
       toolUrl: "https://convert.afeiii.com/image/",
       contents: [["limit", "核对限制"], ["settings", "设置质量"], ["sizes", "五档结果"], ["faq", "上传失败"]],

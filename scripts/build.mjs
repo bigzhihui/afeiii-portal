@@ -1,45 +1,41 @@
 import { mkdir, readFile, writeFile, cp } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
+import { sites as links, statusUrl, supportEmail } from "./site-links.mjs";
 import { renderCatalog } from "./catalog.mjs";
 import { guides, guideHomeSection, guideIndex, guideArticle, screenshot } from "./guides.mjs";
 
 const catalog = JSON.parse(await readFile(new URL("../data/tool-catalog.json", import.meta.url), "utf8"));
-const origin = "https://afeiii.com";
+const origin = new URL(links.portal.home).origin;
 const sites = [
   {
-    name: "PDF 工具",
-    host: "pdf",
+    ...links.pdf,
     task: "几份材料要交成一个文件，选合并。只交其中几页，先提取所需页面，再看大小是否超限。",
     badge: "浏览器本地处理",
   },
   {
-    name: "格式转换",
-    host: "convert",
+    ...links.convert,
     task: "上传时提示格式不支持，先查允许的后缀。照片要转 JPG，透明图标则优先保留 PNG。",
     badge: "免注册 · 本地转换",
   },
   {
-    name: "开发工具箱",
-    host: "tools",
+    ...links.tools,
     task: "接口返回一整行数据，用 JSON 格式化展开。要找两次返回值的差别，用 JSON 对比。",
     badge: "多数本地处理 · 翻译含外部入口",
   },
   {
-    name: "在线简历",
-    host: "resume",
+    ...links.resume,
     task: "换岗位时先复制一份简历，分别调整项目顺序。投递前打开导出的 PDF，检查分页和联系方式。",
     badge: "ATS 免登录 · 编辑需账号",
   },
   {
-    name: "网站检测",
-    host: "check",
+    ...links.check,
     task: "换域名后打不开，先查 DNS 指向。能连接却提示证书错误，再核对证书覆盖的主机名。",
     badge: "公开网址检测",
   },
 ];
-const nav = `<a href="/">主站</a>${sites.map((s) => `<a href="https://${s.host}.afeiii.com/">${s.name}</a>`).join("")}`;
-const footer = `<footer class="footer"><div class="wrap"><div class="footer-row"><span>© ${new Date().getFullYear()} 十三月 · afeiii.com</span><nav aria-label="网站信息"><a href="/guides/">使用指南</a><a href="/about/">关于</a><a href="/privacy/">隐私说明</a><a href="/terms/">使用条款</a><a href="mailto:support@afeiii.com">联系反馈</a><a href="https://status.afeiii.com/">服务状态</a><a href="https://github.com/bigzhihui/afeiii-portal">本站源码</a></nav></div><p>基于开源工具构建，各项目保留原作者署名与许可证。具体功能及数据处理方式以各站说明为准。</p></div></footer>`;
+const nav = `<nav class="footer-sites" aria-label="十三月工具导航"><a href="/">${links.portal.name}</a>${Object.values(links).filter(site => site !== links.portal).map(site => `<a href="${site.href}" target="_blank" rel="noopener noreferrer">${site.name}</a>`).join("")}</nav>`;
+const footer = (showSites) => `<footer class="footer"><div class="wrap">${showSites ? nav : ""}<div class="footer-row"><span>© ${new Date().getFullYear()} 十三月 · afeiii.com</span><nav aria-label="网站信息"><a href="/guides/">使用指南</a><a href="/about/">关于</a><a href="${links.portal.privacy}">隐私说明</a><a href="/terms/">使用条款</a><a href="mailto:${supportEmail}">联系反馈</a><a href="${statusUrl}">服务状态</a><a href="https://github.com/bigzhihui/afeiii-portal">本站源码</a></nav></div><p>基于开源工具构建，各项目保留原作者署名与许可证。具体功能及数据处理方式以各站说明为准。</p></div></footer>`;
 const token =
   process.env.CF_WEB_ANALYTICS_TOKEN ?? "1de4c686fa1e40889ff348db015c2e5f";
 if (token && !/^[a-f0-9]{32}$/i.test(token))
@@ -51,7 +47,7 @@ const beacon = token
 const modified = new Map([
   ["/", "2026-12-23"],
   ["/about/", "2026-12-22"],
-  ["/privacy/", "2026-12-23"],
+  ["/privacy/", "2026-12-27"],
   ["/terms/", "2026-12-22"],
   ["/guides/", "2026-12-23"],
   ...guides.map(g => [g.path, g.modified]),
@@ -64,12 +60,12 @@ function page(title, description, path, body, script = false, article = null) {
   const schema = article
     ? { "@context": "https://schema.org", "@type": "Article", headline: title, description, mainEntityOfPage: `${origin}${path}`, image: `${origin}${article.image}`, datePublished: article.published, dateModified: article.modified, author: { "@type": "Organization", name: "十三月维护者", url: `${origin}/about/` }, publisher: { "@type": "Organization", name: "十三月", url: origin } }
     : { "@context": "https://schema.org", "@type": path === "/" ? "WebSite" : "WebPage", name: path === "/" ? "十三月" : title, url: `${origin}${path}`, description, dateModified: modified.get(path) };
-  return `<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="/engagement/feedbackfin.css"><script defer src="/engagement/feedbackfin.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · 十三月</title><meta name="description" content="${description}"><link rel="canonical" href="${origin}${path}"><meta property="og:type" content="${article ? "article" : "website"}"><meta property="og:title" content="${title} · 十三月"><meta property="og:description" content="${description}"><meta property="og:url" content="${origin}${path}"><meta name="theme-color" content="#f6f5ef"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">${script ? '<link rel="stylesheet" href="/catalog.css">' : ""}<script type="application/ld+json">${JSON.stringify(schema)}</script>${script ? '<script type="module" src="/app.js"></script>' : ""}</head><body><a class="skip" href="#main">跳到主要内容</a><header><div class="wrap topbar"><a class="brand" href="/" aria-label="十三月首页"><span class="brand-mark" aria-hidden="true">13</span><span>十三月<small>AFEIII.COM</small></span></a><nav class="topnav" aria-label="主导航">${path === "/" ? "" : '<a href="/#tools">全部工具</a>'}<a href="/guides/"${path === "/guides/" ? ' aria-current="page"' : ""}>使用指南</a><a class="about-link" href="/about/">关于十三月</a><a class="status-link" href="https://status.afeiii.com/">服务状态 ↗</a></nav></div></header>${body}${footer}${beacon}</body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><link rel="stylesheet" href="/engagement/feedbackfin.css"><script defer src="/engagement/feedbackfin.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · 十三月</title><meta name="description" content="${description}"><link rel="canonical" href="${origin}${path}"><meta property="og:type" content="${article ? "article" : "website"}"><meta property="og:title" content="${title} · 十三月"><meta property="og:description" content="${description}"><meta property="og:url" content="${origin}${path}"><meta name="theme-color" content="#f6f5ef"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css">${script ? '<link rel="stylesheet" href="/catalog.css">' : ""}<script type="application/ld+json">${JSON.stringify(schema)}</script>${script ? '<script type="module" src="/app.js"></script>' : ""}</head><body><a class="skip" href="#main">跳到主要内容</a><header><div class="wrap topbar"><a class="brand" href="/" aria-label="十三月首页"><span class="brand-mark" aria-hidden="true">13</span><span>十三月<small>AFEIII.COM</small></span></a><nav class="topnav" aria-label="主导航">${path === "/" ? "" : '<a href="/#tools">全部工具</a>'}<a href="/guides/"${path === "/guides/" ? ' aria-current="page"' : ""}>使用指南</a><a class="about-link" href="/about/">关于十三月</a><a class="status-link" href="${statusUrl}">服务状态 ↗</a></nav></div></header>${body}${footer(path !== "/")}${beacon}</body></html>`;
 }
 const siteLinks = sites
   .map(
     (s) =>
-      `<a class="site-link" href="https://${s.host}.afeiii.com/"><span class="site-link-title">${s.name}<span aria-hidden="true">↗</span></span><span class="site-task">${s.task}</span><span class="site-link-note">${s.badge}</span></a>`,
+      `<a class="site-link" href="${s.href}"><span class="site-link-title">${s.name}<span aria-hidden="true">↗</span></span><span class="site-task">${s.task}</span><span class="site-link-note">${s.badge}</span></a>`,
   )
   .join("");
 const home = `<main id="main" class="wrap">
@@ -126,7 +122,7 @@ const articles = {
       ],
       [
         "联系反馈",
-        "可打开“反馈问题”或写信给 support@afeiii.com。比如“桌面 Chrome 打开图片转换，选择透明 PNG 转 JPG，下载后背景变白了”。请说明期望看到的结果，保留错误提示即可，不要附上简历、证件或带登录信息的链接。",
+        `可打开“反馈问题”或写信给 ${supportEmail}。比如“桌面 Chrome 打开图片转换，选择透明 PNG 转 JPG，下载后背景变白了”。请说明期望看到的结果，保留错误提示即可，不要附上简历、证件或带登录信息的链接。`,
       ],
     ],
   },
@@ -150,16 +146,17 @@ const articles = {
       ],
       [
         "删除简历和关闭分享",
-        '清除浏览器数据不会删除账号中的文档。在“文档”里将简历移至垃圾箱后，可以恢复，或选择“立即删除”并确认。删除前请先导出备份。关闭公开链接无法收回他人已经下载的文件。删除账号也不会清除浏览器中的待导入文件或单独提交的反馈。配置并使用简历站的 AI 功能时，必要的请求内容会发给所选服务商。详见<a href="https://resume.afeiii.com/privacy">简历站隐私说明</a>。',
+        `清除浏览器数据不会删除账号中的文档。在“文档”里将简历移至垃圾箱后，可以恢复，或选择“立即删除”并确认。删除前请先导出备份。关闭公开链接无法收回他人已经下载的文件。删除账号也不会清除浏览器中的待导入文件或单独提交的反馈。配置并使用简历站的 AI 功能时，必要的请求内容会发给所选服务商。详见<a href="${new URL(links.resume.privacy, links.resume.home).href}">简历站隐私说明</a>。`,
       ],
       [
         "检测网址和查看报告",
-        '检测地址会发送给检测服务器，用于查询 DNS、证书或访问公开网页。检测结果不写入检测站业务数据库，网络和服务器日志可能包含 IP、访问时间、请求路径与错误信息。请勿提交带密码、令牌或私密参数的网址。“下载 JSON”保存在本机，“在线查看”会把报告发给第三方 JSON Hero。详见<a href="https://check.afeiii.com/privacy-policy">网站检测隐私说明</a>。',
+        `检测地址会发送给检测服务器，用于查询 DNS、证书或访问公开网页。检测结果不写入检测站业务数据库，网络和服务器日志可能包含 IP、访问时间、请求路径与错误信息。请勿提交带密码、令牌或私密参数的网址。“下载 JSON”保存在本机，“在线查看”会把报告发给第三方 JSON Hero。详见<a href="${new URL(links.check.privacy, links.check.home).href}">网站检测隐私说明</a>。`,
       ],
       [
-        "反馈表单会发出什么",
-        '点击“发送反馈”后，问题类型、描述、选填邮箱、站点和工具标识及请求编号会发到 afeiii.com，用于排查、去重和回复。表单不会自动附上原文件。反馈队列按 90 天保留期清理，邮件副本受邮件服务保留规则约束。请勿粘贴密码、验证码、令牌或简历原文。',
+        "反馈内容、保存期限和删除方式",
+        `点击“发送反馈”后，问题类型、描述、选填邮箱、站点和工具标识及请求编号会发到 afeiii.com，用于排查、去重和回复。表单不会自动附上原文件。反馈队列按 90 天保留期清理，邮件副本受邮件服务保留规则约束。请勿粘贴密码、验证码、令牌或简历原文。需要查询或删除反馈，请联系 <a href="mailto:${supportEmail}">${supportEmail}</a>，说明站点、提交的大致时间和问题主题即可。`,
         screenshot("feedback", 520, 710, "反馈表单包含类型、问题描述、可选联系邮箱和未勾选的匿名操作统计开关", "邮箱可留空。下方的统计开关可以单独设置，发送反馈无需开启统计。"),
+        "feedback",
       ],
       [
         "匿名操作统计如何关闭",
@@ -190,8 +187,8 @@ const articles = {
           : "主站目前未启用浏览器访问统计。托管与网络服务仍会处理传输和安全所需的 IP、路径与浏览器信息。接入统计时会同步更新本说明，不采集文件内容、文件名、搜索输入或个人简历。",
       ],
       [
-        "设置与联系方式",
-        "访问统计和匿名操作统计分别运行。各子站可能使用本地存储或必要登录 Cookie，清除站点数据可能会退出登录。需要查询或删除反馈，请联系 support@afeiii.com，说明站点、提交的大致时间和问题主题即可。",
+        "浏览器设置",
+        `访问统计和匿名操作统计分别运行。各子站可能使用本地存储或必要登录 Cookie，清除站点数据可能会退出登录。`,
       ],
     ],
   },
@@ -220,7 +217,7 @@ const articles = {
         "开源与外部服务",
         "各开源项目遵循各自许可证，本站定制不改变其原有归属。第三方链接由对应运营者提供，跳转后请自行了解其条款与隐私政策。",
       ],
-      ["联系", "功能异常或条款问题请联系 support@afeiii.com。"],
+      ["联系", `功能异常或条款问题请联系 ${supportEmail}。`],
     ],
   },
 };
@@ -244,7 +241,7 @@ for (const [key, a] of Object.entries(articles)) {
       a.title,
       a.intro,
       `/${key}/`,
-      `<main class="wrap" id="main"><article class="article"><span class="eyebrow">THIRTEEN MONTH</span><h1>${a.title}</h1><p>${a.intro}</p><p>更新于 <time datetime="${modified.get('/' + key + '/')}">${modified.get('/' + key + '/')}</time></p>${a.sections.map(([h, p, image = "", id]) => `<section${id ? ` id="${id}"` : ""}><h2>${h}</h2><p>${p}</p>${image}</section>`).join("")}<nav aria-label="工具站导航" style="display:flex;flex-wrap:wrap;gap:18px;margin-top:36px">${nav}</nav></article></main>`,
+      `<main class="wrap" id="main"><article class="article"><span class="eyebrow">THIRTEEN MONTH</span><h1>${a.title}</h1><p>${a.intro}</p><p>更新于 <time datetime="${modified.get('/' + key + '/')}">${modified.get('/' + key + '/')}</time></p>${a.sections.map(([h, p, image = "", id]) => `<section${id ? ` id="${id}"` : ""}><h2>${h}</h2><p>${p}</p>${image}</section>`).join("")}</article></main>`,
     ),
   );
 }
@@ -283,7 +280,7 @@ await writeFile(
 await mkdir("dist/.well-known", { recursive: true });
 await writeFile(
   "dist/.well-known/security.txt",
-  "Contact: mailto:support@afeiii.com\nExpires: 2027-10-19T00:00:00Z\nPreferred-Languages: zh, en\n",
+  `Contact: mailto:${supportEmail}\nExpires: 2027-10-19T00:00:00Z\nPreferred-Languages: zh, en\n`,
 );
 let revision = "local";
 try {

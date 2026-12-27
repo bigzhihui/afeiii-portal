@@ -14,6 +14,12 @@ SEND = ".feedbackfin-submit"
 CONSENT = ".feedbackfin-preference input"
 FEEDBACK = origin("") + "/engagement/v1/feedback"
 TEXT = "Local test: the previous page did not work."
+PAGE_CHANGES = (
+    ("tools", "/json-prettify", "/json-to-csv", "json-prettify"),
+    ("convert", "/", "/image/", "home"),
+    ("resume", "/ats-checker", "/", "ats-checker"),
+    ("check", "/ssl", "/faq", "ssl"),
+)
 
 
 def submitted(page):
@@ -139,6 +145,79 @@ class EngagementFlows(unittest.TestCase):
                 return [image.width, image.height];
             }""", list(data)), [120, 80])
 
+    def test_success_does_not_follow_an_empty_form_to_a_different_page(self):
+        for site, start, target, _ in PAGE_CHANGES:
+            with self.subTest(site=site), self.site(site) as (page, store, _):
+                page.goto(origin(site) + start, wait_until="networkidle")
+                page.locator(BUTTON).click()
+                page.locator(MESSAGE).fill(TEXT)
+                with submitted(page) as response:
+                    page.locator(SEND).click()
+                self.assertEqual(response.value.status, 201)
+                page.get_by_text("已收到反馈，感谢帮助我们改进。").wait_for()
+                navigate(page, site, target)
+                page.locator(BUTTON).click()
+                self.assertEqual(page.locator(MESSAGE).input_value(), "")
+                self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
+                self.assertEqual(len(store.report()["feedback"]), 1)
+
+    def test_back_with_open_receipt(self):
+        for site, start, target, _ in PAGE_CHANGES:
+            with self.subTest(site=site), self.site(site) as (page, store, _):
+                page.goto(origin(site) + start, wait_until="networkidle")
+                original_title = page.title()
+                navigate(page, site, target)
+                page.locator(BUTTON).click()
+                page.locator(MESSAGE).fill(TEXT)
+                with submitted(page):
+                    page.locator(SEND).click()
+                page.locator(".feedbackfin-status").filter(has_text="已收到").wait_for()
+                page.go_back(wait_until="commit")
+                page.wait_for_url(origin(site) + start)
+                # Back changes the URL before Astro and React have rendered the destination.
+                page.wait_for_function("title => document.title === title", arg=original_title)
+                page.locator("#feedbackfin-dialog").wait_for(state="hidden")
+                self.assertFalse(page.locator("#feedbackfin-dialog").is_visible())
+                page.locator(BUTTON).click()
+                self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
+                self.assertEqual(len(store.report()["feedback"]), 1)
+
+    def test_validation_does_not_follow_draft_to_another_page(self):
+        for site, start, target, _ in PAGE_CHANGES:
+            with self.subTest(site=site), self.site(site) as (page, store, _):
+                page.goto(origin(site) + start, wait_until="networkidle")
+                page.locator(BUTTON).click()
+                page.locator(MESSAGE).fill("短")
+                page.locator(SEND).click()
+                self.assertIn("2000", page.locator(".feedbackfin-status").inner_text())
+                navigate(page, site, target)
+                page.locator(BUTTON).click()
+                self.assertEqual(page.locator(MESSAGE).input_value(), "短")
+                self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
+                self.assertEqual(store.report()["feedback"], [])
+
+    def test_late_receipt_does_not_confirm_the_next_page(self):
+        for site, start, target, tool in PAGE_CHANGES:
+            with self.subTest(site=site), self.site(site) as (page, store, _):
+                held = []
+                page.route(FEEDBACK, lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
+                page.goto(origin(site) + start, wait_until="networkidle")
+                page.locator(BUTTON).click()
+                page.locator(MESSAGE).fill(TEXT)
+                with page.expect_request(lambda r: r.url == FEEDBACK and r.method == "POST"):
+                    page.locator(SEND).click()
+                navigate(page, site, target)
+                page.locator(BUTTON).click()
+                self.assertTrue(page.locator(SEND).is_disabled())
+                self.assertIn("上一页", page.locator(SEND).inner_text())
+                with submitted(page) as response:
+                    held.pop().fallback()
+                self.assertEqual(response.value.status, 201)
+                page.locator(SEND + ":enabled").wait_for()
+                self.assertEqual([row["tool"] for row in store.report()["feedback"]], [tool])
+                self.assertEqual(page.locator(MESSAGE).input_value(), "")
+                self.assertEqual(page.locator(".feedbackfin-status").inner_text(), "")
+
     def test_feedback_waiting_for_catalog_keeps_original_tool(self):
         for site, start, target, tool in [
             ("tools", "/json-prettify", "/json-to-csv", "json-prettify"),
@@ -161,12 +240,7 @@ class EngagementFlows(unittest.TestCase):
                 self.assertEqual([item["tool"] for item in store.report()["feedback"]], [tool])
 
     def test_unconfirmed_retry_after_navigation(self):
-        for site, start, target, tool in [
-            ("tools", "/json-prettify", "/json-to-csv", "json-prettify"),
-            ("convert", "/", "/image/", "home"),
-            ("resume", "/ats-checker", "/", "ats-checker"),
-            ("check", "/ssl", "/faq", "ssl"),
-        ]:
+        for site, start, target, tool in PAGE_CHANGES:
             with self.subTest(site=site), self.site(site) as (page, store, _):
                 def lose_receipt(route):
                     if route.request.method != "POST":
@@ -186,11 +260,13 @@ class EngagementFlows(unittest.TestCase):
                 navigate(page, site, target)
                 page.locator(BUTTON).click()
                 self.assertEqual(page.locator(MESSAGE).input_value(), TEXT)
+                self.assertIn("发送未确认", page.locator(".feedbackfin-status").inner_text())
                 with submitted(page) as retry:
                     page.locator(SEND).click()
                 self.assertEqual(retry.value.status, 201)
                 self.assertEqual(retry.value.request.post_data_json["id"], original["id"])
                 self.assertEqual(store.report()["feedback"], [original])
+                page.locator(".feedbackfin-status").filter(has_text="已收到").wait_for()
                 page.locator(".feedbackfin-submit:enabled").wait_for()
                 self.assertEqual(page.locator(MESSAGE).input_value(), "")
 

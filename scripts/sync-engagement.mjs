@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { guidesByTool, linksFor, widgetLinks } from "./site-links.mjs";
 import { validateCatalog } from "./catalog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,7 +62,8 @@ export function engagementCatalog(data) {
 export async function syncEngagement(data, { portal = root, write = false, serverHash } = {}) {
   const catalog = JSON.stringify(engagementCatalog(data), null, 2) + "\n";
   const hash = createHash("sha256").update(catalog).digest("hex");
-  const widget = await readFile(resolve(portal, "public/engagement/feedbackfin.js"), "utf8");
+  const widget = widgetLinks(await readFile(resolve(portal, "public/engagement/feedbackfin.js"), "utf8"));
+  const related = guidesByTool(data.entries);
   const style = await readFile(resolve(portal, "public/engagement/feedbackfin.css"), "utf8");
   const usage = await readFile(resolve(portal, "engagement/usage.ts"), "utf8");
   // Resume uses tabs and double-quoted string literals for TypeScript.
@@ -72,12 +74,16 @@ export async function syncEngagement(data, { portal = root, write = false, serve
     const directory = resolve(portal, folder, "engagement");
     // An absent sibling checkout must not be created by a synchronization command.
     if (!(await stat(directory)).isDirectory()) throw Error("Missing engagement directory for " + site);
-    const files = [[resolve(directory, "catalog.json"), catalog]];
+    const files = [
+      [resolve(directory, "catalog.json"), catalog],
+      [resolve(directory, "feedbackfin.js"), widget],
+    ];
     if (site !== "portal") {
       const helper = resolve(portal, usageDirs[site], "afeiii-usage.ts");
       if (!(await stat(dirname(helper))).isDirectory()) throw Error("Missing usage directory for " + site);
+      const links = linksFor(site, data.entries, related);
       files.push(
-        [resolve(directory, "feedbackfin.js"), widget],
+        [resolve(dirname(helper), "afeiii-links.json"), JSON.stringify(links, null, site === "resume" ? "\t" : 2) + "\n"],
         [resolve(directory, "feedbackfin.css"), style],
         [helper, site === "resume" ? resumeUsage : usage],
       );
@@ -96,7 +102,7 @@ export async function syncEngagement(data, { portal = root, write = false, serve
   }
   if (serverHash !== undefined && serverHash !== hash) throw Error("Receiver catalog differs. Expected SHA-256 " + hash);
   const names = changes.map(({ site, name }) => site + "/" + name).join(", ");
-  if (!write && changes.length) throw Error("Outdated feedback assets: " + names);
+  if (!write && changes.length) throw Error("Outdated site links or feedback assets: " + names);
   for (const { file, content } of changes) await writeFile(file, content);
   console.log("Feedback catalog SHA-256 " + hash + (names ? ". Updated " + names : ". Six sites in sync."));
 }

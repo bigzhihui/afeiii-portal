@@ -39,6 +39,30 @@ test("fifteen canonical pages are crawlable and carry consistent modification da
   }
 });
 
+test("Chinese navigation and every article lead to the right tools, including both image guides", () => {
+  const { entries } = JSON.parse(readFileSync("data/tool-catalog.json", "utf8"));
+  const pdfHome = 'href="https://pdf.afeiii.com/zh/"';
+  for (const html of [home, read("about/index.html"), read("privacy/index.html"), read("terms/index.html")]) {
+    assert.ok(html.includes(pdfHome));
+    assert.ok(!html.includes('href="https://pdf.afeiii.com/"'));
+  }
+  const image = home.split('data-id="convert:image"')[1].split('data-id="')[0];
+  assert.deepEqual([...image.matchAll(/class="related-guide" href="([^"]+)"/g)].map(m => m[1]),
+    ["/guides/image-format-conversion/", "/guides/image-under-200kb/"]);
+  for (const guide of guides) {
+    const article = read(guide.path + "index.html");
+    const destinations = Object.keys(guide.relatedTools).map(id => {
+      const entry = entries.find(item => item.id === id);
+      assert.ok(entry && entry.kind !== "guide", id);
+      const card = home.split('data-id="' + id + '"')[1].split('data-id="')[0];
+      assert.equal(card.split('href="' + guide.path + '"').length, 2, id + " → " + guide.path);
+      assert.ok(article.includes('href="' + entry.url + '"'), guide.slug + " → " + id);
+      return entry.url;
+    });
+    assert.ok(destinations.includes(guide.toolUrl), guide.slug);
+  }
+});
+
 test("guide shortcuts precede catalog and contextual links stay with tools", () => {
   const start = home.indexOf('class="guide-home"');
   const end = home.indexOf('id="tools"');
@@ -134,6 +158,8 @@ test("resume and report examples explain what the measured results mean", () => 
 test("information pages distinguish local data, account records and external services", () => {
   const privacy = read("privacy/index.html");
   for (const term of ["IndexedDB", "30 分钟", "清除待导入文件", "JSON Hero", "90 天", "匿名操作统计", "DNT", "GPC", "https://check.afeiii.com/privacy-policy", "https://resume.afeiii.com/privacy"]) assert.ok(privacy.includes(term), term);
+  const feedback = privacy.match(/<section id="feedback">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  for (const term of ["90 天", "邮件副本", "删除反馈", "support@afeiii.com"]) assert.ok(feedback.includes(term), term);
   assert.equal(privacy.includes("主站已启用 Cloudflare Web Analytics"), privacy.includes("static.cloudflareinsights.com/beacon.min.js"));
   assert.ok(read("about/index.html").includes("/guides/merge-compress-pdf/#size-test"));
   assert.ok(read("terms/index.html").includes("/guides/resume-create-export/#ats"));

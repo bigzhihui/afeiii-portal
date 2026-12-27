@@ -71,6 +71,24 @@ test("six-site check is read-only, repairs are explicit, shared assets include P
     const source = await readFile(join(workspace, path, "afeiii-usage.ts"), "utf8");
     assert.equal(source.replaceAll("\t", "  ").replaceAll('"', "'"), usage);
   }
+  const linksPath = join(workspace, hooks[2], "afeiii-links.json");
+  const generated = await readFile(linksPath, "utf8");
+  const links = JSON.parse(generated);
+  assert.deepEqual(links.guides.filter(g => g.path === "/image/").map(g => g.href),
+    ["https://afeiii.com/guides/image-format-conversion/", "https://afeiii.com/guides/image-under-200kb/"]);
+  assert.equal(links.navigation.pdf.href, "https://pdf.afeiii.com/zh/");
+  assert.equal(links.navigation.pdf.home, "https://pdf.afeiii.com/");
+  for (const path of hooks) {
+    const config = JSON.parse(await readFile(join(workspace, path, "afeiii-links.json"), "utf8"));
+    assert.equal(config.portalPrivacy, "https://afeiii.com/privacy/");
+    assert.equal(config.advertising, "https://afeiii.com/privacy/#advertising");
+    assert.equal(config.supportEmail, "support@afeiii.com");
+    assert.deepEqual(config.navigation, links.navigation);
+  }
+  await writeFile(linksPath, "{}");
+  await assert.rejects(syncEngagement(data, { portal }), /convert\/afeiii-links\.json/);
+  assert.equal(await readFile(linksPath, "utf8"), "{}");
+  await writeFile(linksPath, generated);
   const serverHash = createHash("sha256").update(content).digest("hex");
   await syncEngagement(data, { portal, serverHash });
   await assert.rejects(syncEngagement(data, { portal, serverHash: "old" }), /Receiver catalog differs/);

@@ -385,7 +385,8 @@ def check_navigation(page, site, store, events):
     print(site, "navigation, feedback and entry counts OK", flush=True)
 
 
-def serve_build(context, site, server, violations, entries):
+def serve_build(context, site, server, violations, entries, *, cross_site=False):
+    hosts = {urlsplit(origin(key)).hostname: key for key in BUILDS if cross_site or key == site}
     external = set()
     for name in ("catalog.json", "feedbackfin.js", "feedbackfin.css"):
         path = "/engagement/" + name
@@ -404,9 +405,10 @@ def serve_build(context, site, server, violations, entries):
                 if event["phase"] == "entry":
                     entries.append(event["tool"])
             return receive_locally(route, server)
-        if url.hostname != urlsplit(origin(site)).hostname:
+        if url.hostname not in hosts:
             external.add(url.hostname)
             return route.abort()
+        site = hosts[url.hostname]
         # Standalone frontend build, no live accounts or server configuration.
         if site == "resume" and url.path == "/api/auth/get-session":
             return route.fulfill(status=401, json={"message": "Signed out"})
