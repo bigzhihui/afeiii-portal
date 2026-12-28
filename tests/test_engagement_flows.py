@@ -295,6 +295,91 @@ class EngagementFlows(unittest.TestCase):
                     self.assertEqual(page.locator("head meta[name=description]").count(), 1)
                     self.assertEqual(page.locator("script[data-cf-beacon]").count(), 0)
 
+    def test_preference_entry_across_sites(self):
+        for site, path in (("", "/"), ("tools", "/image-to-pdf"), ("pdf", "/zh/"),
+                           ("pdf", "/ar/"), ("pdf", "/ja/"), ("convert", "/image/"),
+                           ("check", "/ssl"), ("resume", "/")):
+            with self.subTest(site=site, path=path), self.site(site) as (page, store, _):
+                page.set_viewport_size({"width": 360, "height": 740})
+                page.goto(origin(site) + path, wait_until="networkidle")
+                button = page.locator(".feedbackfin-settings")
+                self.assertEqual(button.count(), 1)
+                box = button.bounding_box()
+                self.assertTrue(0 <= box["x"] and box["x"] + box["width"] <= 360)
+                button.focus()
+                button.press("Enter")
+                self.assertFalse(page.locator(MESSAGE).is_visible())
+                self.assertTrue(page.locator(CONSENT).is_visible())
+                self.assertFalse(page.locator(CONSENT).is_checked())
+                dialog = page.locator("#feedbackfin-dialog")
+                self.assertTrue(dialog.evaluate("d => d.scrollWidth <= d.clientWidth"))
+                self.assertEqual(dialog.locator("h2").inner_text(), button.inner_text())
+                self.assertTrue(dialog.locator("a[target=_blank]").is_visible())
+                self.assertEqual(store.report()["counts"], [])
+                with receipt(page, "entry"):
+                    page.locator(CONSENT).check()
+                page.keyboard.press("Escape")
+                self.assertTrue(button.evaluate("b => document.activeElement === b"))
+                page.locator(BUTTON).click()
+                self.assertTrue(page.locator(CONSENT).is_checked())
+                page.locator(MESSAGE).fill(TEXT)
+                page.keyboard.press("Escape")
+                button.click()
+                page.locator(CONSENT).uncheck()
+                page.keyboard.press("Escape")
+                page.locator(BUTTON).click()
+                self.assertEqual(page.locator(MESSAGE).input_value(), TEXT)
+                page.reload(wait_until="networkidle")
+                self.assertEqual([r["total"] for r in store.report()["counts"]], [1])
+
+    def test_lost_event_reply_does_not_double_count(self):
+        with self.site("") as (page, store, _):
+            calls = []
+
+            def lose_first_reply(route):
+                calls.append(route.request.post_data_json)
+                if len(calls) == 1:
+                    store.receive(origin(""), "events", calls[0], "127.0.0.1")
+                    return route.abort()
+                route.fallback()
+
+            page.route(origin("") + "/engagement/v1/events", lose_first_reply)
+            page.goto(origin(""), wait_until="networkidle")
+            page.locator(".feedbackfin-settings").click()
+            with receipt(page, "entry"):
+                page.locator(CONSENT).check()
+            self.assertEqual(calls, [calls[0], calls[0]])
+            report = store.report()
+            self.assertEqual([row["total"] for row in report["counts"]], [1])
+            self.assertEqual(report["receiver"]["duplicate"], 1)
+
+    def test_event_retry_policy(self):
+        for status, withdraw, attempts in ((503, False, 2), (0, False, 2), (429, False, 1),
+                                            (400, False, 1), (503, True, 1), (502, False, 2)):
+            with self.subTest(status=status, withdraw=withdraw), self.site("") as (page, store, _):
+                calls = []
+
+                def intercept(route):
+                    calls.append(route.request.post_data_json)
+                    if len(calls) > 1 and status != 502:
+                        return route.fallback()
+                    if not status:
+                        return route.abort()
+                    route.fulfill(status=status, json={"received": False})
+
+                page.route(origin("") + "/engagement/v1/events", intercept)
+                page.goto(origin(""), wait_until="networkidle")
+                page.locator(BUTTON).click()
+                page.locator(CONSENT).check()
+                page.wait_for_timeout(100)
+                if withdraw:
+                    page.locator(CONSENT).uncheck()
+                    page.locator(CONSENT).check()
+                page.wait_for_timeout(2300)
+                first = [c for c in calls if c["id"] == calls[0]["id"]]
+                self.assertEqual(first, [calls[0]] * attempts)
+                self.assertEqual(len(store.report()["counts"]), int(status in (0, 503) and not withdraw))
+
     def test_public_analytics_requires_consent_on_each_site(self):
         for site in ("", "pdf", "tools", "convert", "check", "resume"):
             with self.subTest(site=site), self.site(site) as (page, store, _):

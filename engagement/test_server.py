@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import smtplib
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -333,6 +334,21 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(request("POST", "/engagement/v1/feedback", headers=no_origin)[0], 403)
         self.assertEqual(request("OPTIONS", "/engagement/v1/feedback", headers={"Origin": "https://afeiii.com", "Access-Control-Request-Method": "POST"})[0], 204)
         self.assertEqual(request("OPTIONS", "/engagement/v1/feedback", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})[0], 403)
+        self.assertNotIn("receiver", json.loads(health))
+        self.assertEqual(request("POST", "/engagement/v1/events", json.dumps(event), headers)[0], 200)
+        self.assertEqual(request("POST", "/engagement/v1/events", "{}", {})[0], 403)
+        with patch.object(self.store, "receive", side_effect=sqlite3.OperationalError()):
+            self.assertEqual(request("POST", "/engagement/v1/events", json.dumps(event), headers)[0], 503)
+        self.store.maintain()
+        report = json.loads((self.store.state / "report.json").read_text(encoding="utf8"))
+        health = report["receiver"]
+        self.assertEqual(set(health), {"since", "accepted", "duplicate", "rejected", "failed", "last_accepted"})
+        self.assertEqual([health[k] for k in ("accepted", "duplicate", "rejected", "failed")], [1, 1, 2, 1])
+        self.assertLessEqual(health["since"], health["last_accepted"])
+        self.assertEqual(report["counts"][0]["total"], 1)
+        with self.store.connect() as db:
+            db.execute("DROP TABLE counts")
+        self.assertEqual(request("GET", "/healthz")[0], 503)
 
 
 if __name__ == "__main__":

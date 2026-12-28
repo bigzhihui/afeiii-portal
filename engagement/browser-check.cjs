@@ -26,9 +26,9 @@ async function checkConsent(context, page, bodies) {
   assert.equal(before(), n, 'a second tab must stop immediately on revocation');
   assert.equal(await other.locator(box).isChecked(), false);
   await page.locator(box).check();
-  await other.waitForFunction(selector => document.querySelector(selector).checked, box, {timeout:3000});
+  await other.locator(box + ':checked').waitFor({timeout:3000});
   await other.evaluate(() => localStorage.clear());
-  await page.waitForFunction(selector => !document.querySelector(selector).checked, box, {timeout:3000});
+  await page.locator(box + ':not(:checked)').waitFor({timeout:3000});
   await start(page);
   await page.waitForLoadState('networkidle');
   assert.equal(before(), n, 'consent changes do not replay earlier page views');

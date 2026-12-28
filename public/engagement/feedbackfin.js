@@ -22,6 +22,11 @@
   const messages = {
     zh: {
       title: '反馈问题',
+      settings: '隐私偏好',
+      closeSettings: '关闭隐私偏好',
+      settingsNote: '仅对当前浏览器的本站生效，默认关闭。勾选后立即生效，可随时取消，不影响使用工具。',
+      on: '统计已开启',
+      off: '统计已关闭',
       close: '关闭反馈',
       note: '只发送你在此表单填写的内容及工具名称。请勿填写密码、令牌、简历或文件原文。',
       issue: '功能问题',
@@ -54,6 +59,11 @@
     },
     en: {
       title: 'Report an issue',
+      settings: 'Privacy settings',
+      closeSettings: 'Close privacy settings',
+      settingsNote: 'Off by default on this site in this browser. Changes apply immediately. You can use the tools without sharing statistics.',
+      on: 'Statistics on',
+      off: 'Statistics off',
       close: 'Close feedback',
       note: 'Only the text you enter here and the tool name are sent. Do not include passwords, tokens, resumes or file contents.',
       issue: 'Tool issue',
@@ -91,6 +101,11 @@
     },
     ar: {
       title: 'الإبلاغ عن مشكلة',
+      settings: 'إعدادات الخصوصية',
+      closeSettings: 'إغلاق إعدادات الخصوصية',
+      settingsNote: 'الإحصاءات متوقفة افتراضيًا في هذا الموقع على هذا المتصفح. تُطبَّق التغييرات فورًا ويمكنك استخدام الأدوات دون مشاركة الإحصاءات.',
+      on: 'الإحصاءات مفعّلة',
+      off: 'الإحصاءات متوقفة',
       close: 'إغلاق الملاحظات',
       note: 'يُرسل فقط النص الذي تكتبه في هذا النموذج واسم الأداة. لا تُدخل كلمات مرور أو رموز وصول أو سيرًا ذاتية أو محتوى ملفات.',
       issue: 'مشكلة في الأداة',
@@ -153,6 +168,8 @@
   let loading;
   let dialog;
   let refreshDialog;
+  let preferencesOnly = false;
+  let consentVersion = 0;
   let visit;
   const operations = new Map();
   const pending = [];
@@ -223,16 +240,21 @@
     // A later opt-in must not revive work queued before withdrawal.
     if (!enabled || (event?.type === 'storage' && event.newValue !== consent)) {
       if (!catalog && visit) visit.counted = false;
+      consentVersion++;
       operations.clear();
       pending.length = 0;
     }
+    const state = enabled ? copy.on : copy.off;
+    settings.setAttribute('aria-label', copy.settings + ' · ' + state);
+    settings.title = state;
+    settings.classList.toggle('is-enabled', enabled);
     const control = dialog?.querySelector('.feedbackfin-preference input');
     if (!control) return;
     control.checked = enabled;
     control.disabled = privacy() || storageBlocked;
-    control.nextElementSibling.textContent =
-      copy.preference +
-      (privacy() ? copy.blocked : storageBlocked ? copy.noStorage : '');
+    control.nextElementSibling.textContent = copy.preference;
+    dialog.querySelector('.feedbackfin-state').textContent =
+      state + (privacy() ? copy.blocked : storageBlocked ? copy.noStorage : '');
   }
   function setPreference(event) {
     const enabled = event.currentTarget.checked && !privacy();
@@ -325,6 +347,21 @@
     if (result.received !== true) throw Error(copy.unavailable);
     return result;
   }
+  async function sendUsage(payload) {
+    // Retry one transient failure in this document only. The original ID makes
+    // a lost acknowledgement safe even if the receiver already committed it.
+    const version = consentVersion;
+    try {
+      await post('events', payload);
+    } catch (error) {
+      const temporary = error.name === 'TypeError' || error.name === 'TimeoutError' ||
+        [408, 500, 502, 503, 504].includes(error.status);
+      if (!temporary || version !== consentVersion || !allowed()) return;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (version === consentVersion && allowed())
+        await post('events', payload).catch(() => {});
+    }
+  }
   function usage(detail) {
     if (!detail || !allowed() || typeof detail.phase !== 'string') return false;
     const search = site === 'portal' && detail.tool === 'home' &&
@@ -367,7 +404,7 @@
         operations.delete(operations.keys().next().value);
     }
     // Never forward the event itself, a path, a filename or input content.
-    void post('events', { id, site, tool, phase }).catch(() => {});
+    void sendUsage({ id, site, tool, phase });
     return true;
   }
   function entry(optIn = false) {
@@ -511,7 +548,12 @@
         showNotice();
       submit.textContent = copy[busy || 'submit'];
       for (const [element, key] of captions) element.textContent = copy[key];
-      close.setAttribute('aria-label', copy.close);
+      form.hidden = preferencesOnly;
+      if (preferencesOnly) {
+        heading.querySelector('h2').textContent = copy.settings;
+        hint.textContent = copy.settingsNote;
+      }
+      close.setAttribute('aria-label', preferencesOnly ? copy.closeSettings : copy.close);
       message.placeholder = copy.placeholder;
       showNotice(notice);
     };
@@ -583,6 +625,7 @@
       hint,
       form,
       preference,
+      node('p', '', { className: 'feedbackfin-state', role: 'status' }),
       caption('a', 'privacy', {
         href: policy,
         target: '_blank',
@@ -591,7 +634,8 @@
     );
   }
   window.feedbackfin = {
-    open() {
+    open(settingsOnly = false) {
+      preferencesOnly = settingsOnly === true;
       if (!dialog) buildDialog();
       // Astro swaps the body. Retain the form and its retry ID in memory only.
       if (!dialog.isConnected) {
@@ -610,6 +654,7 @@
     if (event.key === preferenceKey || event.key === null)
       refreshPreference(event);
   });
+  window.addEventListener('pagehide', () => { consentVersion++; });
   window.addEventListener('pageshow', (event) => {
     refreshPreference();
     if (event.persisted) {
@@ -655,7 +700,16 @@
   });
   trigger.dataset.feedbackfinButton = '';
   trigger.setAttribute('aria-haspopup', 'dialog');
-  document.body.append(trigger);
+  const settings = node('button', copy.settings, {
+    type: 'button',
+    className: 'feedbackfin-settings',
+  });
+  settings.setAttribute('aria-haspopup', 'dialog');
+  settings.addEventListener('click', () => window.feedbackfin.open(true));
+  const dock = node('div', '', { className: 'feedbackfin-dock' });
+  dock.append(trigger, settings);
+  document.body.append(dock);
+  refreshPreference();
   if (site === 'tools' || site === 'convert') {
     // Both sites restore the user's language after the static HTML is loaded.
     new MutationObserver(() => {
@@ -663,6 +717,7 @@
       if (copy === next) return;
       copy = next;
       trigger.textContent = copy.title;
+      settings.textContent = copy.settings;
       refreshDialog?.();
       refreshPreference();
     }).observe(document.documentElement, { attributeFilter: ['lang'] });
@@ -670,7 +725,7 @@
   if (site === 'check') {
     // Astro replaces the body but retains the document and this script.
     document.addEventListener('astro:page-load', () => {
-      if (!trigger.isConnected) document.body.append(trigger);
+      if (!dock.isConnected) document.body.append(dock);
       entry();
     });
   }

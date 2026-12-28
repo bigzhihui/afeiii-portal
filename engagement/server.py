@@ -91,6 +91,9 @@ class Store:
         self.lock = threading.Lock()
         self.secret = secrets.token_bytes(32)
         self.rates = OrderedDict()
+        # Process counters only. Never keep a request, origin, address or event ID here.
+        self.receiver = {"since": dt.datetime.now(dt.timezone.utc).isoformat(), "accepted": 0,
+                         "duplicate": 0, "rejected": 0, "failed": 0, "last_accepted": None}
         with self.connect() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS feedback (
@@ -183,10 +186,18 @@ class Store:
             db.execute("DELETE FROM dedup WHERE expires<?", (now,))
             if db.execute("SELECT count(*) FROM dedup").fetchone()[0] >= 100000:
                 raise Rejected(503, "统计接收繁忙。")
-            if db.execute("INSERT OR IGNORE INTO dedup VALUES(?,?)", (digest, now + 86400)).rowcount:
+            inserted = db.execute("INSERT OR IGNORE INTO dedup VALUES(?,?)", (digest, now + 86400)).rowcount
+            if inserted:
                 day = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
                 db.execute("INSERT INTO counts VALUES(?,?,?,?,1) ON CONFLICT(day,site,tool,phase) DO UPDATE SET total=total+1",
                            (day, site, tool, phase))
+        # Count only after commit, even if the browser loses the reply.
+        with self.lock:
+            if inserted:
+                self.receiver["accepted"] += 1
+                self.receiver["last_accepted"] = dt.datetime.now(dt.timezone.utc).isoformat()
+            else:
+                self.receiver["duplicate"] += 1
         return {"received": True}
 
     @staticmethod
@@ -216,7 +227,10 @@ class Store:
         labels = self.catalog
         if any(row["site"] == "pdf" and row["tool"] == "remove-restrictions" for row in recent["counts"] + feedback):
             labels = {**labels, "pdf": {**labels.get("pdf", {}), "remove-restrictions": "移除限制（已停用）"}}
+        with self.lock:
+            receiver = self.receiver.copy()
         return {"updated_at": now.isoformat(), "days": 28, **recent, "weekly": weekly, "feedback": feedback,
+                "receiver": receiver,
                 "mail_pending": pending, "mail_oldest_pending": oldest_pending, "catalog": labels,
                 "note": "操作次数来自允许匿名统计的浏览器，非用户数；下载表示浏览器触发下载，不代表文件已保存。未接入操作不补零。"}
 
@@ -271,6 +285,9 @@ def make_server(store, port):
             self.connection.settimeout(5)
 
         def reply(self, status, value=None):
+            if self.command == "POST" and self.path == "/engagement/v1/events" and status >= 400:
+                with store.lock:
+                    store.receiver["failed" if status >= 500 else "rejected"] += 1
             body = b"" if status == 204 else json.dumps(value or {}, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             origin = self.headers.get("Origin", "")
@@ -327,6 +344,8 @@ def make_server(store, port):
             try:
                 with store.connect() as db:
                     db.execute("SELECT 1 FROM feedback LIMIT 1").fetchone()
+                    db.execute("SELECT day,site,tool,phase,total FROM counts LIMIT 0")
+                    db.execute("SELECT id,expires FROM dedup LIMIT 0")
                 self.reply(200, {"status": "ok", "catalog_sha256": store.catalog_sha256,
                                  "events_sha256": store.events_sha256})
             except sqlite3.Error:

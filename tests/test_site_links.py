@@ -148,6 +148,53 @@ class NavigationBrowser(unittest.TestCase):
                     page.keyboard.press("Escape")
                     page.locator(f'a[href="{PRIVACY[site]}"]:visible').first.click(trial=True)
 
+    def test_privacy_notice_names_both_controls(self):
+        page = self.context.new_page()
+        for site, path in [*PRIVACY.items(), ("pdf", "/privacy"), ("pdf", "/ar/privacy")]:
+            with self.subTest(site=site, path=path):
+                page.goto(origin(site) + path, wait_until="networkidle")
+                dock = page.locator(".feedbackfin-dock")
+                dock.wait_for()
+                # Match the visible notice, excluding the controls themselves.
+                notice = page.locator("body").evaluate("""body => Array.from(body.children)
+                    .filter(el => !el.matches('.feedbackfin-dock,dialog,script,style'))
+                    .map(el => el.innerText || '').join(' ')""")
+                for label in dock.locator("button").all_inner_texts():
+                    self.assertIn(label, notice, f"{path} missing {label}")
+
+    def test_controls_clear_privacy_dock(self):
+        page = self.context.new_page()
+        for width in (320, 360, 1366):
+            page.set_viewport_size({"width": width, "height": 740})
+            with self.subTest(site="resume", width=width):
+                page.goto(origin("resume") + "/ats-checker", wait_until="networkidle")
+                page.evaluate("document.fonts.ready")
+                page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
+                link = page.locator('footer nav a[href="https://convert.afeiii.com/"]')
+                box = link.bounding_box()
+                dock = page.locator(".feedbackfin-dock").bounding_box()
+                if box["x"] + box["width"] > dock["x"]:
+                    self.assertLessEqual(box["y"] + box["height"], dock["y"])
+                with page.expect_popup() as target:
+                    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                target.value.wait_for_url(origin("convert") + "/")
+                target.value.close()
+            with self.subTest(site="pdf", width=width):
+                page.goto(origin("pdf") + "/zh/", wait_until="networkidle")
+                # The home page shows the button only after scrolling back up.
+                page.evaluate("scrollTo({top: 1000, behavior: 'instant'})")
+                page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
+                button = page.locator("#scroll-to-top-btn.visible")
+                button.wait_for()
+                button.click(trial=True)
+                box = button.bounding_box()
+                dock = page.locator(".feedbackfin-dock").bounding_box()
+                self.assertLessEqual(box["y"] + box["height"], dock["y"])
+                page.locator(".feedbackfin-settings").click(trial=True)
+                button.click()
+                page.wait_for_function("scrollY === 0")
+
     def test_pdf_footer_taps_at_scroll_limit(self):
         context = self.context.browser.new_context(
             is_mobile=True, has_touch=True, device_scale_factor=2, service_workers="block")
@@ -218,6 +265,15 @@ class NavigationBrowser(unittest.TestCase):
                 trigger = page.locator(".feedbackfin-trigger")
                 dialog = page.locator("#feedbackfin-dialog")
                 if site == "tools":
+                    hint = page.locator('[data-test-id="locale-hint"]')
+                    for width in (360, 1366):
+                        page.set_viewport_size({"width": width, "height": 760})
+                        hint.wait_for()
+                        rect = hint.bounding_box()
+                        dock = page.locator(".feedbackfin-dock").bounding_box()
+                        self.assertLessEqual(rect["y"] + rect["height"], dock["y"], width)
+                        page.locator('[data-test-id="locale-hint-switch"]').click(trial=True)
+                        page.locator('[data-test-id="locale-hint-dismiss"]').click(trial=True)
                     trigger.click()
                     dialog.locator("textarea").fill("abc")
                     dialog.locator("select").select_option("idea")
