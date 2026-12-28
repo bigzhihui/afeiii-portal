@@ -33,6 +33,22 @@ function parseQuery(query) {
   if (term === "unix时间戳") term = "时间戳";
   if (term === "时间转时间戳") term = "日期转时间戳";
   if (term === "ip查询") term = "域名ip地址查询";
+  // Promote the directory without excluding PDF tools under an active site filter.
+  if (/^(?:在线)?pdf工具箱?$/u.test(exact)) return { exact, term: "pdf", directory: true, words: [] };
+  // Resolve paper size and page selection before splitting a format pair.
+  const task = term.replace(/^(?:把|将)?(?:多张|几张|两张)?/u, "");
+  if (/^a4(?:打印|排版)$/u.test(task) ||
+      /^(?:a4(?:图片|照片|jpe?g|png)转pdf|(?:图片|照片|jpe?g|png)(?:转换?[成为]?|合成|合并成?)(?:a4(?:pdf)?|pdfa4)(?:排版|打印)?)$/u.test(task)) {
+    return { exact, term, target: "tools:image-to-pdf" };
+  }
+  if (/^(?:图片|照片)(?:转换?[成为]?|合成|合并成?)pdf(?:压缩)?$/u.test(task) && (task !== term || task.includes("合成") || task.endsWith("压缩"))) {
+    if (task.endsWith("压缩")) return { exact, term, target: "pdf:image-to-pdf" };
+    // Both image tools advertise this alias. Normal ranking prefers the dedicated PDF site.
+    return { exact, term: "图片合并成pdf", words: [] };
+  }
+  if (/^(?:合并pdf指定页码|pdf(?:按|指定)?页码合并|指定页码合并pdf)$/u.test(task)) {
+    return { exact, term, target: "pdf:merge-pdf" };
+  }
   const sides = raw.replace(/^(把|将)/u, "").split(/转换?[成为到]?|→|->|\bto\b/u);
   if (sides.length === 2) {
     const to = formatToken(sides[1].replace(/^\s*可编辑(?=\s*(?:word|docx)\b)/u, ""));
@@ -90,8 +106,13 @@ function supportsPair(entry, from, to) {
   return entry.inputs.includes(source) && entry.outputs.includes(target);
 }
 
-function rank(entry, { exact, term, from, to, direct, english, action, words, sizeGoal }) {
+function rank(entry, { exact, term, directory, target, from, to, direct, english, action, words, sizeGoal }) {
   if (!term) return 1;
+  if (directory) {
+    if (entry.id === "tools:more-pdf-tools") return 100;
+    if (entry.category !== "documents") return 0;
+  }
+  if (target) return entry.id === target ? 100 : 0;
   if (sizeGoal) {
     if (sizeGoal[1].endsWith("pdf")) return entry.id === "pdf:compress-pdf" ? 95 : 0;
     return entry.id === "guide:image-under-200kb" ? 95 : entry.id === "convert:image" ? 85 : 0;

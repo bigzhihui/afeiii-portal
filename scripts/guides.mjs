@@ -67,26 +67,29 @@ ${screenshot("image-compare", 960, 564, "第一行对比地球照片，第二行
     slug: "merge-compress-pdf",
     finding: "两页文字从 1,145 字节涨到 26,798 字节，文字也选不中了。",
     relatedTools: {"pdf:merge-pdf": "合并前怎么调整页序？", "pdf:compress-pdf": "为什么压缩后反而变大？"},
-    modified: "2026-12-22",
+    modified: "2026-12-28",
     title: "PDF 怎么合并和压缩？顺序、清晰度与下载检查",
     shortTitle: "把 PDF 合好，再按需压缩",
     category: "PDF 文档",
-    description: "用两份单页 PDF 实测合并、平衡压缩和强力压缩，比较体积、文字层与纸张尺寸，排查页序错误、压缩后变大和文字无法复制。",
+    description: "合并 PDF 时怎样只取附件的第 1、2、5 页？用两组样例核对页序，对比压缩前后的文件大小、文字和纸张尺寸，判断上传时该交哪一份。",
     question: "两页 PDF，为什么越压越大？",
     summary: "两份只有几行字的 PDF 合并后很小。用 Photon 压缩这份样例，文件反而变成原来的约 23 倍。除了对照体积，还可以试试能否选中文字。",
-    searchTerms: ["PDF 压缩后变大", "PDF 越压越大", "PDF 压缩变大", "PDF 压缩后无法复制"],
+    searchTerms: ["PDF 压缩后变大", "PDF 越压越大", "PDF 压缩变大", "PDF 压缩后无法复制", "合并 PDF 并压缩", "合并 PDF 后压缩", "合并 PDF 再压缩", "PDF 合并后压缩", "PDF 合并压缩", "先合并再压缩 PDF", "PDF 合并并压缩", "合并压缩 PDF"],
     tool: "十三月 PDF 工具",
     toolUrl: "https://pdf.afeiii.com/zh/merge-pdf",
     contents: [["merge", "合并与页序"], ["compress", "选择压缩方式"], ["size-test", "压缩后变大了？"], ["check", "检查输出"], ["faq", "常见问题"]],
     body: `
-<section id="merge"><h2>先合并：顺序以列表为准</h2><p>准备两份不含隐私的样例：<a href="/guides/examples/chapter-a.pdf" download>第一份 Chapter A（1 页）</a>和<a href="/guides/examples/chapter-b.pdf" download>第二份 Chapter B（1 页）</a>。按 A、B 顺序合并，预期得到 2 页文档。</p><ol class="guide-steps"><li><strong>选择文件。</strong>打开<a href="https://pdf.afeiii.com/zh/merge-pdf">合并 PDF</a>，添加两份 PDF。请以列表显示顺序为准，必要时拖动文件调整。</li><li><strong>确认页码范围。</strong>“文件模式”适合整份拼接；页码范围留空表示保留全部页面。只要部分页面时可填写 <code>1-3, 5</code>，页码从 1 开始。</li><li><strong>需要交错页面时再切换模式。</strong>“页面模式”允许拖动缩略图重排。完成排列后再执行合并，避免重复封面或遗漏附件。</li><li><strong>合并并保存。</strong>点击“合并 PDF”，保存下载的文件。先打开检查 A 在前、B 在后，再继续压缩。</li></ol>${screenshot("pdf-order", 998, 647, "PDF 合并工具中已按 Chapter A 和 Chapter B 顺序添加两份单页样例", "如果 B 排到了 A 前面，拖动文件名右侧的六个点调整顺序。两份样例各只有一页，页码框都留空。")}</section>
-<section id="compress"><h2>再压缩：先看文档里装的是什么</h2><p>合并只是把页面放到一起，不会自动让体积大幅减小。确有大小限制时，再把合并结果添加到<a href="https://pdf.afeiii.com/zh/compress-pdf">压缩 PDF</a>。</p><div class="guide-table"><table><caption>压缩页面的两种方式</caption><thead><tr><th scope="col">方式</th><th scope="col">适用情形</th><th scope="col">代价或条件</th></tr></thead><tbody><tr><th scope="row">Condense</th><td>希望优化结构和图片，并保留文字层的文档</td><td>依赖 PyMuPDF 与 Ghostscript 引擎；未配置时会提示设置</td></tr><tr><th scope="row">Photon</th><td>可以接受页面变成图片的扫描件、图片类 PDF</td><td>不保留可选择的文字和可点击链接；体积也可能增加</td></tr></tbody></table></div><p>先选 <strong>Photon</strong> 和“平衡（推荐）”，保持“转换为灰度”未勾选，点“压缩 PDF”。把结果另存到新位置，保留合并后的原件。</p><aside class="guide-note"><strong>出现引擎配置提示时</strong><p>Condense 需要的引擎可能尚未在当前浏览器配置。不要把这个提示当作文件损坏；可以返回工具设置了解要求。若不能接受文字和链接丢失，请保留原文档，勿仅为完成操作而改用 Photon。</p></aside></section>
+<section id="merge"><h2>先合并：顺序以列表为准</h2><p>准备两份不含隐私的样例：<a href="/guides/examples/chapter-a.pdf" download>第一份 Chapter A（1 页）</a>和<a href="/guides/examples/chapter-b.pdf" download>第二份 Chapter B（1 页）</a>。按 A、B 顺序合并，预期得到 2 页文档。</p><ol class="guide-steps"><li><strong>选择文件。</strong>打开<a href="https://pdf.afeiii.com/zh/merge-pdf">合并 PDF</a>，添加两份 PDF。请以列表显示顺序为准，必要时拖动文件调整。</li><li><strong>确认页码范围。</strong>“文件模式”适合整份拼接；页码范围留空表示保留全部页面。只要部分页面时可填写 <code>1-3, 5</code>，页码从 1 开始。</li><li><strong>需要交错页面时再切换模式。</strong>“页面模式”按缩略图顺序合并，不套用文件模式的页码框。只想抽页时，请留在文件模式。</li><li><strong>合并并保存。</strong>点击“合并 PDF”，保存下载的文件。先打开检查 A 在前、B 在后，再继续压缩。</li></ol>${screenshot("pdf-order", 998, 647, "PDF 合并工具中已按 Chapter A 和 Chapter B 顺序添加两份单页样例", "如果 B 排到了 A 前面，拖动文件名右侧的六个点调整顺序。两份样例各只有一页，页码框都留空。")}
+<h3>附件有六页，只交第 1、2、5 页怎么办？</h3>
+<p>在合并工具的示例区下载 <code>bulletin.pdf</code> 和 <code>walk.pdf</code>。把一页通知放在前面，页码留空。第二份路线图填 <code>1-2, 5</code>。打开合并结果，应该是 4 页，依次为 Station notes、STOP 01、STOP 02、STOP 05。如果得到 7 页，先检查是否切到了页面模式。</p>
+<p>如果附件还是手机照片，先把照片做成 PDF。打印要统一纸张和页边距时，用<a href="https://tools.afeiii.com/image-to-pdf">图片转 PDF 与 A4 排版</a>。需要调整图片质量时，用<a href="https://pdf.afeiii.com/zh/image-to-pdf">图片转 PDF</a>。先打开生成的文件检查横竖方向，再把它加到合并列表。</p></section>
+<section id="compress"><h2>再压缩：先看文档里装的是什么</h2><p>合并只是把页面放到一起，不会自动让体积大幅减小。确有大小限制时，再把合并结果添加到<a href="https://pdf.afeiii.com/zh/compress-pdf">压缩 PDF</a>。</p><div class="guide-table"><table><caption>压缩页面的两种方式</caption><thead><tr><th scope="col">方式</th><th scope="col">适用情形</th><th scope="col">代价或条件</th></tr></thead><tbody><tr><th scope="row">Condense</th><td>希望优化结构和图片，并保留文字层的文档</td><td>依赖 PyMuPDF 与 Ghostscript 引擎；未配置时会提示设置</td></tr><tr><th scope="row">Photon</th><td>可以接受页面变成图片的扫描件、图片类 PDF</td><td>不保留可选择的文字和可点击链接；体积也可能增加</td></tr></tbody></table></div><p>简历需要复制邮箱、报告需要搜索正文时，先保留合并原件。下面用两页文字做一次对照实验，选 <strong>Photon</strong> 和“平衡（推荐）”，不勾选“转换为灰度”，点“压缩 PDF”。</p><aside class="guide-note"><strong>出现引擎配置提示时</strong><p>Condense 需要的引擎可能尚未在当前浏览器配置。不要把这个提示当作文件损坏；可以返回工具设置了解要求。若不能接受文字和链接丢失，请保留原文档，勿仅为完成操作而改用 Photon。</p></aside></section>
 <section id="size-test"><h2>为什么 PDF 压缩后反而变大了？</h2>
 <p>用上面的 Chapter A 和 B 做一次对照。合并后的两页只有几行字，文件共 1,145 字节。选择 Photon 的平衡档后，页面会提示文件没有变小，不会自动下载。点“仍要下载”做对照，文件变成了 26,798 字节，约为原来的 <strong>23.4 倍</strong>。如果你的文件已经满足上传限制，到合并这一步就可以停了。</p>
-<figure class="guide-figure"><img src="/guides/images/pdf-photon-result.png" width="855" height="535" alt="Photon 结果提示原文件为 1.1 KB，输出为 26.2 KB" loading="lazy" decoding="async"><figcaption>工具显示的是四舍五入后的大小。上面的倍数按两份下载文件的实际字节数计算。</figcaption></figure>
+<figure class="guide-figure"><img src="/guides/images/pdf-photon-result.png" width="420" height="312" alt="Photon 将 1.1 KB 处理成 26.2 KB，提示保留原件，可点仍要下载或确定" loading="lazy" decoding="async"><figcaption>点“确定”关闭提示。只有想对比输出时才需要点“仍要下载”。倍数按下载文件的字节数计算。</figcaption></figure>
 <p>原文件只需记录写什么字、写在哪里。Photon 会把整页画成图片，连纸上的空白也在图片里。用阅读器分别打开这两个文件，搜索 <code>CHAPTER</code>，再试着选中标题。两份看起来很像，里面存的内容却变了。</p>
 <div class="guide-table"><table><caption>同一份两页样例在处理前后的变化</caption><thead><tr><th scope="col">检查项</th><th scope="col">合并后</th><th scope="col">Photon 平衡档</th><th scope="col">Photon 强力档</th></tr></thead><tbody>
-<tr><th scope="row">文件大小（字节）</th><td>1,145</td><td>26,798</td><td>17,249</td></tr>
+<tr><th scope="row">文件大小（字节）</th><td>1,145</td><td>26,798</td><td>17,250</td></tr>
 <tr><th scope="row">每页可提取的文字</th><td>标题和一行小字</td><td>无</td><td>无</td></tr>
 <tr><th scope="row">每页图片数</th><td>0</td><td>1</td><td>1</td></tr>
 <tr><th scope="row">页面尺寸（PDF 点）</th><td>595 × 842</td><td>892.5 × 1263</td><td>714 × 1010.4</td></tr>
@@ -95,7 +98,7 @@ ${screenshot("image-compare", 960, 564, "第一行对比地球照片，第二行
 <h3>换成强力档，能比原件小吗？</h3>
 <p>我重新打开合并后的 1,145 字节文件，保持彩色，只把压缩级别改成“强力（文件更小）”。如果拿平衡档的结果继续压，比较的就成了二次压缩。</p>
 ${screenshot("pdf-strong", 916, 455, "Photon 强力档，转换为灰度未勾选", "两次都用原始合并文件，保留默认自定义设置。")}
-<p>这次下载得到 <strong>17,249 字节</strong>，比平衡档少 9,549 字节，仍有合并原件的约 15 倍。两页的尺寸都变成了 714 × 1010.4 点，每页各有一张图片，提取不到原来的标题文字。</p>
+<p>这次下载得到 <strong>17,250 字节</strong>，比平衡档少 9,548 字节，仍有合并原件的约 15 倍。两页的尺寸都变成了 714 × 1010.4 点，每页各有一张图片，提取不到原来的标题文字。</p>
 <p>假如上传框限制为 20 KB，强力档能通过，平衡档超限。但在这三份文件中，我会交最小的合并原件。它还可以搜到 CHAPTER A 和 CHAPTER B。已经转成图片时，重新调高画质也恢复不了原文字层，最好回到合并前保存的文件。</p>
 <h3>超过上传限制，先改哪里？</h3>
 <ul><li><strong>简历或报告：</strong>先在源文档里缩小占空间的照片，重新导出，再按<a href="/guides/resume-create-export/#export">简历导出检查步骤</a>核对文字和分页。照片需要换格式时，先看<a href="/guides/image-format-conversion/#choose">照片和透明图片的格式选择</a>。</li>
@@ -106,23 +109,23 @@ ${screenshot("pdf-strong", 916, 455, "Photon 强力档，转换为灰度未勾�
       ["为什么压缩后不能复制文字了？", "如果使用 Photon，页面已被渲染为图片，原有文字层不会保留。这是该算法的处理方式。需要复制和搜索文字时，应保留原文件或选择适合的结构优化方式，并检查输出。"],
       ["合并后的纸张尺寸为什么不一致？", "不同尺寸或方向的原页面可以合并在同一个文档中。合并并不自动统一纸张；下载后检查每页，确有需要再使用页面尺寸或旋转工具。"],
       ["PDF 会传到服务器吗？", "本站合并与压缩在浏览器中运行；网页、字体和必要引擎需要通过网络加载。文件较大时受设备内存限制。演示样例可以先帮助你确认当前浏览器能完成操作。"],
-    ])}</section><section class="guide-sources"><h2>验证说明</h2><p>本页使用本站提供的两份单页演示 PDF，实测文件拖动、页码范围与 Page Mode 排列，下载后逐页渲染核对顺序；本次在桌面 Chrome 中重新合并，分别下载 Photon 平衡档和强力档结果，用 pypdf 核对页数、页面尺寸、提取文字和图片数。引擎与算法说明对应<a href="https://github.com/bigzhihui/afeiii-pdf/blob/main/src/js/logic/compress-pdf-page.ts">本站压缩实现</a>。Condense 与外部引擎配置未在本页实测；验证也不覆盖所有字体、加密文件、表单与数字签名。</p></section>`,
+    ])}</section><section class="guide-sources"><h2>验证说明</h2><p>本页使用本站提供的两份单页演示 PDF，实测文件拖动、页码范围与 Page Mode 排列，下载后逐页渲染核对顺序；本次在桌面 Chrome 中重新合并，分别下载 Photon 平衡档和强力档结果，用 PDF.js 核对页数、页面尺寸和可提取文字。引擎与算法说明对应<a href="https://github.com/bigzhihui/afeiii-pdf/blob/main/src/js/logic/compress-pdf-page.ts">本站压缩实现</a>。Condense 与外部引擎配置未在本页实测；验证也不覆盖所有字体、加密文件、表单与数字签名。</p></section>`,
   },
   {
     slug: "json-formatting",
-    finding: "格式化能检查语法，却看不出订单号末位是否已经变了。",
-    modified: "2026-12-22",
+    finding: "同一个编号写了三遍，只有指数写法的末位从 3 变成了 2。",
+    modified: "2026-12-28",
     relatedTools: {"tools:json-prettify": "JSON 格式错误怎么查？"},
     title: "JSON 怎么格式化？缩进、语法排查与数据注意事项",
     shortTitle: "把一行 JSON 整理清楚",
     category: "开发工具",
-    description: "复制中文样例练习 JSON 格式化，修复缺逗号报错，比较整数、字符串和指数写法的输出，查清订单号末位变化的原因。",
-    question: "JSON 能展开，为什么提交还报错？",
-    summary: "有的编辑器能读懂单引号和末尾多出的逗号，接收数据的接口可能只接受严格的 JSON。先拿中文样例跑通，再对照报错位置检查引号和分隔符。",
-    searchTerms: ["JSON 报错", "JSON 格式错误", "JSON 解析失败", "JSON 语法错误"],
+    description: "JSON 格式化报错时，按行列号找到缺少的逗号。用同一笔订单对比整数、字符串和指数写法，查出长整数在哪一步丢失精度。",
+    question: "JSON 格式化后，订单号为什么差了 1？",
+    summary: "没有输出时，先看报错位置的上一行。已经有输出却查不到订单时，把原始编号和结果逐位对照。下面两组样例可以直接复制到工具里试。",
+    searchTerms: ["JSON 报错", "JSON 格式错误", "JSON 解析失败", "JSON 语法错误", "JSON 缺逗号", "JSON 解析报错", "JSON 格式化报错", "长整数精度丢失", "JSON 订单号变了", "JSON 解析错误", "JSON 长整数", "JSON 能展开，为什么提交还报错？"],
     tool: "JSON 美化与格式化",
     toolUrl: "https://tools.afeiii.com/json-prettify",
-    contents: [["steps", "格式化步骤"], ["example", "输入与输出"], ["errors", "语法排查"], ["faq", "常见问题"]],
+    contents: [["steps", "格式化步骤"], ["example", "输入与输出"], ["numbers", "订单号差 1"], ["errors", "语法排查"], ["faq", "常见问题"]],
     body: `
 <section id="steps"><h2>粘贴后实时得到结果</h2><p>查看接口返回或配置文件时，一整行 JSON 很难阅读。格式化能把对象与数组展开，让字段关系更清楚，但不会替你判断业务数据是否正确。</p><ol class="guide-steps"><li><strong>打开工具。</strong>进入<a href="https://tools.afeiii.com/json-prettify">JSON 美化与格式化</a>，把下方样例粘贴到“原始 JSON 内容”。</li><li><strong>设置缩进。</strong>将“缩进空格数”设为 <strong>2</strong>，右侧或下方会实时显示“格式化后的 JSON 结果”，无需点击提交。</li><li><strong>决定是否排序。</strong>本页示例关闭“按键名排序”，便于按输入顺序核对。开启后会调整对象键名的顺序，数组元素顺序保持原样。</li><li><strong>检查并复制。</strong>确认文字、数值与数组后，使用结果区的复制按钮；粘贴回目标系统前再次检查。</li></ol>${figure("json-format", "JSON 格式化工具显示中文样例，缩进为两个空格，键名排序已关闭", "实际操作截图：输入变化后自动更新结果。样例中的订单编号作为字符串保留。")}</section>
 <section id="example"><h2>可以直接使用的样例</h2><p>下面只有演示字段。订单编号使用字符串，避免它被当作超出安全范围的数值处理。也可<a href="/guides/examples/sample.json" download>下载样例 JSON</a>。</p><h3>原始输入</h3><pre><code>{"site":"十三月","orderId":"9007199254740993","items":[{"name":"图片转换","enabled":true},{"name":"PDF 合并","enabled":false}]}</code></pre><h3>2 空格缩进，关闭排序后的结果</h3><pre><code>{
@@ -139,7 +142,8 @@ ${screenshot("pdf-strong", 916, 455, "Photon 强力档，转换为灰度未勾�
     }
   ]
 }</code></pre><p>格式化前后核对字段、数组顺序和数值，不能只看排版。带重复键的对象可能在解析时覆盖早先的值，不适合用格式化来保留原始文本证据。</p>
-<h3>同一个订单号，哪种写法会差 1？</h3>
+</section>
+<section id="numbers"><h2>同一个订单号，哪种写法会差 1？</h2>
 <p>我把同一个编号写成三个字段，打开排序，用默认的 3 个空格缩进。可以直接复制下面这一行，对照输出时按字段名找，排序后 exp 会排在最前面。</p>
 <pre><code>{"order":9007199254740993,"text":"9007199254740993","exp":9.007199254740993e15}</code></pre>
 ${screenshot("json-integers", 640, 715, "格式化结果中 exp 末位为 2，order 和 text 末位为 3", "比较最后一位数字。三个字段中，只有指数写法发生了变化。")}
@@ -147,9 +151,14 @@ ${screenshot("json-integers", 640, 715, "格式化结果中 exp 末位为 2，or
 <li><code>text</code> 带引号，保留为字符串。订单号只用来匹配时，建议在接口约定允许的情况下从源头使用字符串，还能保留开头的零。</li>
 <li><code>exp</code> 的数学值和 order 相同，但指数写法走普通浮点数解析，结果是 <code>9007199254740992</code>。换缩进、关闭排序都无法找回已经丢失的数字。</li></ul>
 <p>如果复制到别处才发生变化，依次比对原始响应、格式化结果和接收端读出的值。先找出哪一步变了，再从原始记录重新取值。给已经变错的数字补引号，只会把错误的编号固定下来。</p></section>
-<section id="errors"><h2>报错里提到 NaN，输入里却没有数字问题</h2>
-<p>试着粘贴 <code>{"city":"上海" "n":2}</code>。工具会同时提示检查语法和数字范围，结果区为空。这里的 2 没问题，缺的是“上海”后面的逗号。</p>
-${screenshot("json-error", 640, 715, "city 和 n 之间缺逗号时，输入框下方出现红色语法和数字范围提示", "通用提示列出了几种可能，先检查相邻字段之间的分隔符。")}
+<section id="errors"><h2>提示第 3 行有错，为什么要改第 2 行？</h2>
+<p>把下面四行一起粘贴进去，保留换行和行首的两个空格。</p>
+<pre><code>{
+  "city": "上海"
+  "n": 2
+}</code></pre>
+<p>输入框下方提示“第 3 行第 3 列附近无法继续解析”。这个位置是 <code>"n"</code> 的左引号。解析器读完“上海”后，等的是分隔字段的英文逗号或结束对象的右花括号，直到读到下一个键才发现问题。在第 2 行末尾的引号后面补一个 <code>,</code> 就行。</p>
+${screenshot("json-error", 624, 492, "两行字段之间缺少逗号，工具提示第 3 行第 3 列附近无法继续解析", "行列号指向读不下去的位置。单行 JSON 粘贴进去时，列号会不同。")}
 <p>改成 <code>{"city":"上海","n":2}</code>，结果区就会重新显示两个字段。另一个容易混淆的例子是 <code>{name:'上海',list:[3,1],}</code>。本站能读入这段 JSON5，排序后输出的第一个键是 list，数组仍为 <code>[3,1]</code>。严格的 JSON 接口可能会拒绝原文，提交前应复制结果区里的标准写法。</p>
 <h3>还没找到问题时，逐项排查</h3><ol><li><strong>括号是否成对：</strong>对象用 <code>{ }</code>，数组用 <code>[ ]</code>，字符串的引号也需要闭合。</li><li><strong>键和值之间是否有冒号：</strong><code>"name": "demo"</code>。</li><li><strong>字段之间是否缺少逗号：</strong><code>{"a": 1 "b": 2}</code> 缺少逗号，应为 <code>{"a": 1, "b": 2}</code>。</li><li><strong>是否混入其他内容：</strong>去掉代码围栏、HTTP 响应头或日志前缀。HTML 错误页不能通过调整缩进变成 JSON。</li></ol><aside class="guide-note"><strong>解析成功，不等于输入符合严格 JSON</strong><p>本站使用 JSON5 解析器，可以接受注释、单引号和末尾逗号等写法；普通 JSON 接口未必接受。标准 JSON 要求字符串与对象键使用双引号，并且不含注释和末尾逗号。复制格式化后的结果后，仍需按接收系统要求校验。</p></aside></section>
 <section id="faq"><h2>常见问题</h2>${faq([
@@ -163,7 +172,7 @@ ${screenshot("json-error", 640, 715, "city 和 n 之间缺逗号时，输入框�
     slug: "resume-create-export",
     finding: "先检查分页，再用文字版和图片版对照，看哪些经历能被读出来。",
     relatedTools: {"resume:editor": "导出简历后要检查什么？", "resume:ats-checker": "怎样核对 ATS 识别出的文字和关键词？"},
-    modified: "2026-12-22",
+    modified: "2026-12-28",
     title: "在线简历怎么制作并导出 PDF？从建档到分享",
     shortTitle: "做好简历，检查后再投递",
     category: "求职简历",
@@ -175,7 +184,7 @@ ${screenshot("json-error", 640, 715, "city 和 n 之间缺逗号时，输入框�
     toolUrl: "https://resume.afeiii.com/",
     contents: [["start", "创建第一份简历"], ["write", "填写与排版"], ["export", "导出与分享"], ["ats", "ATS 识别对照"], ["faq", "常见问题"]],
     body: `
-<section id="start"><h2>先创建一份可继续编辑的简历</h2><p>准备好目标岗位、联系方式、教育与项目经历。第一次使用可以先用虚构内容熟悉编辑器，确认保存和导出正常后，再整理正式版本。</p><ol class="guide-steps"><li><strong>进入简历站。</strong>打开<a href="https://resume.afeiii.com/">十三月简历</a>，点击“开始制作简历”。创建和保存文档需要登录。若手头已有 PDF，只想检查能否读出文字，可以直接跳到<a href="#ats">ATS 检查</a>，不用注册。</li><li><strong>创建文档。</strong>首次进入文档页，可以直接点击“开始空白”。也可点击侧栏的“新的”，在“新文件”对话框中选择“开始空白”，随即进入编辑器。已有材料也可查看导入选项；导入后仍需逐项校对。</li><li><strong>命名并区分用途。</strong>点击编辑器顶部的文档名，选择“重命名...”，输入例如“前端开发—通用版”，保存更改。这里修改的是文档名称；正文中的真实姓名在“撰写”区域单独填写。针对不同职位修改时，保留一份通用版本。</li><li><strong>确认保存状态。</strong>编辑器会显示保存进度。准备离开页面前，确认状态已保存；若显示离线或未保存，先恢复网络、重试并核对内容。</li></ol>${figure("resume-editor", "十三月简历实际编辑器，虚构样例已命名并保存，显示撰写、设计和下载入口", "使用虚构资料的实际编辑器。图中的姓名与邮箱仅供演示；文档名、保存状态和下载入口位于顶部。")}<aside class="guide-note"><strong>简历保存在哪里？</strong><p>账号和保存的简历会存储在本站服务器，方便登录后继续编辑。请先了解<a href="https://resume.afeiii.com/privacy">简历站隐私说明</a>，根据实际用途填写必要信息。</p></aside></section>
+<section id="start"><h2>先创建一份可继续编辑的简历</h2><p>准备好目标岗位、联系方式、教育与项目经历。第一次使用可以先用虚构内容熟悉编辑器，确认保存和导出正常后，再整理正式版本。</p><ol class="guide-steps"><li><strong>进入简历站。</strong>打开<a href="https://resume.afeiii.com/">十三月简历</a>，点击“开始制作简历”。创建和保存文档需要登录。若手头已有 PDF，只想检查能否读出文字，可以直接跳到<a href="#ats">ATS 检查</a>，不用注册。</li><li><strong>创建文档。</strong>首次进入文档页，点击“新建空白简历”进入编辑器。想先看排版，可以选“使用示例简历”。已有文档时，点击侧栏的“新的”，在“新文件”对话框中选择“新建空白简历”。已有材料也可查看导入选项；导入后仍需逐项校对。</li><li><strong>命名并区分用途。</strong>点击编辑器顶部的文档名，选择“重命名...”，输入例如“前端开发—通用版”，保存更改。这里修改的是文档名称；正文中的真实姓名在“撰写”区域单独填写。针对不同职位修改时，保留一份通用版本。</li><li><strong>确认保存状态。</strong>编辑器会显示保存进度。准备离开页面前，确认状态已保存；若显示离线或未保存，先恢复网络、重试并核对内容。</li></ol>${figure("resume-editor", "十三月简历实际编辑器，虚构样例已命名并保存，显示撰写、设计和下载入口", "使用虚构资料的实际编辑器。图中的姓名与邮箱仅供演示；文档名、保存状态和下载入口位于顶部。")}<aside class="guide-note"><strong>简历保存在哪里？</strong><p>账号和保存的简历会存储在本站服务器，方便登录后继续编辑。请先了解<a href="https://resume.afeiii.com/privacy">简历站隐私说明</a>，根据实际用途填写必要信息。</p></aside></section>
 <section id="write"><h2>先把内容写清楚，再调整版式</h2><p>可以从联系方式、教育、工作或项目经历、技能这几部分开始。学生也可以用课程项目、实习和社团任务描述自己实际做过的工作。</p><h3>用具体动作和可核实的结果描述经历</h3><p>以下是虚构的写法示例，只演示表达结构：</p><pre><code>项目：课程资料整理工具
 职责：设计文件分类与搜索页面，编写使用说明
 做法：将资料按课程与日期整理，并邀请 5 位同学试用
@@ -256,12 +265,13 @@ function guideCards() {
 }
 
 export function guideHomeSection() {
+  const featured = ["merge-compress-pdf", "json-formatting", "pdf-text-ocr", "image-under-200kb", "excel-csv-encoding"];
   const cards = items => items.map(g => `<a href="${g.path}"><strong>${g.question}</strong><span>${g.finding}</span></a>`).join("");
   return `<section class="guide-home" aria-labelledby="case-title">
     <div class="case-heading"><h2 id="case-title">常见问题，实测解答</h2><a href="/guides/">全部指南 →</a></div>
-    <div class="case-list">${cards(guides.slice(-5))}</div>
-    <details><summary>更多案例 · 图片透明背景、PDF 压缩、JSON、简历和网站检测</summary>
-      <div class="case-list">${cards(guides.slice(0, -5))}</div>
+    <div class="case-list">${cards(guides.filter(g => featured.includes(g.slug)))}</div>
+    <details><summary>更多案例 · 图片透明背景、视频无声、Word 排版、简历和网站检测</summary>
+      <div class="case-list">${cards(guides.filter(g => !featured.includes(g.slug)))}</div>
     </details>
   </section>`;
 }

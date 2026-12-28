@@ -21,7 +21,11 @@ export function validateCatalog(catalog) {
 }
 export function renderCatalog(catalog) {
   validateCatalog(catalog);
-  const popular = ["pdf:merge-pdf", "pdf:compress-pdf", "tools:json-prettify", "convert:image", "resume:editor", "check:website", "pdf:split-pdf", "tools:json-diff", "convert:audio", "tools:date-converter", "pdf:pdf-to-jpg", "convert:document"];
+  const popular = [
+    "pdf:merge-pdf", "pdf:compress-pdf", "tools:json-prettify", "tools:image-to-pdf",
+    "pdf:ocr-pdf", "convert:image", "resume:editor", "check:website",
+    "pdf:image-to-pdf", "tools:more-pdf-tools", "pdf:split-pdf", "tools:date-converter",
+  ];
   const entries = [...catalog.entries].sort((a, b) => (popular.includes(a.id) ? popular.indexOf(a.id) : 999) - (popular.includes(b.id) ? popular.indexOf(b.id) : 999));
   const related = guidesByTool(entries);
   const cards = entries.map((entry) => {

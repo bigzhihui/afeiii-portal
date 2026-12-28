@@ -265,3 +265,68 @@ test("direct utilities rank ahead of guides and site directories", () => {
     assert.equal(search(entries, q)[0]?.id, "check:" + id);
   }
 });
+
+test("first twelve homepage cards expose PDF tasks without losing other sites", () => {
+  const html = renderCatalog(catalog);
+  const ordered = JSON.parse(html.match(/id="tool-catalog">(.+?)<\/script>/)[1]);
+  const initial = search(ordered).slice(0, 12).map(e => e.id);
+  for (const id of ["tools:image-to-pdf", "pdf:image-to-pdf", "tools:more-pdf-tools", "pdf:ocr-pdf", "convert:image", "resume:editor", "check:website"]) {
+    assert.ok(initial.includes(id), id);
+  }
+  assert.deepEqual([...html.matchAll(/class="catalog-item" data-id="([^"]+)"/g)].map(m => m[1]), ordered.map(e => e.id));
+  for (const item of ordered) assert.ok(search(ordered, item.name).some(e => e.id === item.id), item.id);
+});
+
+test("print, merge and troubleshooting queries preserve conversion direction and active filters", () => {
+  for (const [id, terms] of Object.entries({
+    "tools:image-to-pdf": ["图片转PDF A4", "A4 图片转 PDF", "A4打印", "多张照片合成 A4", "在线 JPG 转 A4 PDF"],
+    "pdf:image-to-pdf": ["多张图片合并成PDF", "把多张照片转成 PDF", "图片转PDF压缩", "图片转 PDF", "照片合成PDF"],
+    "pdf:merge-pdf": ["合并PDF指定页码", "PDF 按页码合并", "PDF 页码合并", "PDF 合并"],
+    "tools:more-pdf-tools": ["PDF 工具", "PDF 工具箱", "在线 PDF 工具"],
+    "guide:merge-compress-pdf": ["合并 PDF 并压缩", "PDF合并后压缩", "PDF 合并压缩", "PDF合并并压缩", "合并压缩PDF"],
+    "guide:json-formatting": ["JSON 缺逗号", "JSON 解析报错", "长整数精度丢失", "JSON 订单号变了", "JSON 解析错误", "JSON 长整数", "JSON 能展开，为什么提交还报错？"],
+    "tools:json-prettify": ["JSON 格式化"],
+    "pdf:pdf-to-jpg": ["PDF转图片"],
+    "pdf:heic-to-pdf": ["HEIC 转 PDF"],
+  })) {
+    for (const query of terms) {
+      const [first] = search(entries, query);
+      assert.equal(first?.id, id, query);
+      assert.equal(searchCategory(query, first), id.includes("json") ? "code" : "pdf", query);
+    }
+  }
+  for (const query of ["图片转 PDF A4", "多张图片合并成PDF", "合并 PDF 并压缩"]) {
+    assert.deepEqual(search(entries, query, { site: "convert" }), []);
+  }
+  for (const query of ["A4 PDF转图片", "PDF转图片 A4", "Word转PDF A4"]) {
+    assert.ok(!search(entries, query).some(e => e.id.endsWith(":image-to-pdf")), query);
+  }
+});
+
+test("directory and image searches keep relevant matches inside the selected site", () => {
+  for (const query of ["PDF 工具", "在线 PDF 工具", "PDF 工具箱"]) {
+    assert.equal(search(entries, query)[0]?.id, "tools:more-pdf-tools");
+    assert.deepEqual(search(entries, query, { site: "pdf" }), search(entries, "PDF", { site: "pdf" }));
+  }
+  for (const query of ["把图片转PDF", "多张图片转 PDF", "多张图片合并成 PDF", "照片合成 PDF"]) {
+    assert.equal(search(entries, query)[0]?.id, "pdf:image-to-pdf");
+    assert.equal(search(entries, query, { site: "tools" })[0]?.id, "tools:image-to-pdf");
+    assert.deepEqual(search(entries, query, { site: "convert" }), []);
+  }
+  assert.deepEqual(search(entries, "图片转 PDF A4", { site: "pdf" }), []);
+  assert.deepEqual(search(entries, "图片转 PDF 压缩", { site: "tools" }), []);
+  assert.deepEqual(search(entries, "PDF 工具", { category: "career" }), []);
+});
+
+test("combined PDF requests and resume homepage labels find the right destination", () => {
+  for (const [query, id] of [
+    ["合并 PDF 后压缩", "guide:merge-compress-pdf"],
+    ["合并PDF再压缩", "guide:merge-compress-pdf"],
+    ["预览简历模板", "resume:editor"],
+    ["免登录检查 PDF", "resume:ats-checker"],
+  ]) {
+    const [first] = search(entries, query);
+    assert.equal(first?.id, id, query);
+    assert.equal(searchCategory(query, first), id.startsWith("resume:") ? "resume" : "pdf");
+  }
+});

@@ -139,8 +139,8 @@ if (!brand.includes(`export const supportEmail = "${supportEmail}"`) ||
 }
 add({ id: "resume:ats-checker", site: "resume", category: "career", name: "ATS 简历检查器",
   description: "在浏览器中检查 PDF 文字、阅读顺序与岗位关键词，无需登录。导入编辑器后才保存到账号。",
-  url: sites.resume.home + "ats-checker", aliases: ["ATS", "ATS 简历检查", "简历检查器", "简历检测", "ATS 检测", "简历关键词匹配"], kind: "tool" });
-add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: sites.resume.home, aliases: ["简历", "简历模板", "制作简历", "在线制作简历", "简历在线制作", "简历生成器", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
+  url: sites.resume.home + "ats-checker", aliases: ["ATS", "ATS 简历检查", "简历检查器", "简历检测", "ATS 检测", "简历关键词匹配", "免登录检查 PDF"], kind: "tool" });
+add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: sites.resume.home, aliases: ["简历", "简历模板", "预览简历模板", "制作简历", "在线制作简历", "简历在线制作", "简历生成器", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
 add({ id: "check:website", site: "check", category: "development", name: "网站综合检测", description: "输入公开网址，检查 DNS、SSL 证书、HTTP、SEO、安全头和网站配置。", url: sites.check.home, aliases: ["网站检测", "域名检测", "证书查询", "SSL检查", "DNS查询", "HTTP响应头", "robots", "robots.txt", "SEO", "HSTS", "CAA", "sitemap", "安全头", "重定向", "邮件配置", "IP查询", "网站性能", "website check"], kind: "shared" });
 
 const checkConfig = JSON.parse(await read("web-check/site-config.json"));

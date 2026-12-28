@@ -211,7 +211,7 @@ test("home helps choose tools and guide directory links directly to real steps",
 test("worked examples include outcomes, recovery steps and valid screenshot dimensions", () => {
   for (const [slug, values, images] of [
     ["image-format-conversion", ["2,675", "1,658", "8,922", "57,655", "https://convert.afeiii.com/image/"], ["image-done"]],
-    ["merge-compress-pdf", ["1,145", "26,798", "17,249", "714 × 1010.4"], ["pdf-order", "pdf-strong"]],
+    ["merge-compress-pdf", ["1,145", "26,798", "17,250", "714 × 1010.4"], ["pdf-order", "pdf-strong"]],
     ["json-formatting", ["9.007199254740993e15", "9007199254740992", '{"city":"上海","n":2}'], ["json-integers", "json-error"]],
   ]) {
     const html = read("guides/" + slug + "/index.html");
@@ -230,6 +230,9 @@ test("resume and report examples explain what the measured results mean", () => 
   const report = read("guides/website-check-report/index.html");
   for (const text of ["开始制作简历", "https://resume.afeiii.com/ats-checker", "99 分", "10 分", "4/5", "0/5", "Tableau", "提取的文字"]) assert.ok(resume.includes(text), text);
   assert.ok(!resume.includes("建立你的简历"));
+  assert.doesNotMatch(resume, /开始空白/);
+  assert.match(resume, /新建空白简历/);
+  assert.match(resume, /使用示例简历/);
   for (const text of ["https://check.afeiii.com/status", "https://check.afeiii.com/redirects", "301", "200", "下载 JSON", "JSON Hero"]) assert.ok(report.includes(text), text);
   for (const [slug, anchor] of [["resume-create-export", "ats"], ["website-check-report", "redirect"]]) {
     assert.ok(read("guides/index.html").includes(`href="/guides/${slug}/#${anchor}"`));
@@ -349,5 +352,20 @@ test("five practical guides ship real examples, results and screenshots", () => 
     const mp4 = bytes(file);
     assert.ok(mp4.includes("vide"));
     assert.equal(mp4.includes("soun"), file !== "video-only.mp4");
+  }
+});
+
+test("PDF and JSON guides match the current tools and expose the next step", () => {
+  const pdf = read("guides/merge-compress-pdf/index.html");
+  const json = read("guides/json-formatting/index.html");
+  assert.match(pdf, /https:\/\/tools\.afeiii\.com\/image-to-pdf/);
+  assert.match(pdf, /https:\/\/pdf\.afeiii\.com\/zh\/image-to-pdf/);
+  assert.match(pdf, /页面模式.{0,55}页码框/);
+  assert.match(pdf, /仍要下载/);
+  assert.match(json, /第 3 行第 3 列/);
+  assert.doesNotMatch(json, /同时提示检查语法和数字范围/);
+  const visible = home.split('class="guide-home"')[1].split("<details>")[0];
+  for (const name of ["merge-compress-pdf", "json-formatting"]) {
+    assert.ok(visible.includes('href="/guides/' + name + '/"'));
   }
 });

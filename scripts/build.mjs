@@ -11,7 +11,7 @@ const origin = new URL(links.portal.home).origin;
 const sites = [
   {
     ...links.pdf,
-    task: "几份材料要交成一个文件，选合并。只交其中几页，先提取所需页面，再看大小是否超限。",
+    task: "合并材料时，可为每份 PDF 指定页码。只交附件第 1、2、5 页，就在附件的页码框填 1-2, 5。",
     badge: "浏览器本地处理",
   },
   {
@@ -46,11 +46,11 @@ const beacon = token
   : "";
 // 更新对应页面的正文或主要入口时维护日期，构建时间不参与计算。
 const modified = new Map([
-  ["/", "2026-12-23"],
+  ["/", "2026-12-28"],
   ["/about/", "2026-12-22"],
   ["/privacy/", "2026-12-28"],
   ["/terms/", "2026-12-22"],
-  ["/guides/", "2026-12-23"],
+  ["/guides/", "2026-12-28"],
   ...guides.map(g => [g.path, g.modified]),
 ]);
 function page(title, description, path, body, script = false, article = null) {
@@ -71,12 +71,12 @@ const siteLinks = sites
   .join("");
 const home = `<main id="main" class="wrap">
 <section class="hero" aria-labelledby="hero-title">
-  <div><h1 id="hero-title">十三月在线工具</h1><p>搜工具名或遇到的问题。搜“PDF 压缩”可以直接打开工具，搜“PDF 压缩后变大”可以查看实测结果。</p></div>
+  <div><h1 id="hero-title">十三月在线工具</h1><p>搜“图片转 PDF A4”找打印排版工具，搜“PDF 压缩后变大”看实测结果。</p></div>
   <div class="search-panel">
     <label for="tool-search">搜索工具</label>
     <div class="search-box"><span aria-hidden="true">⌕</span><input id="tool-search" type="search" placeholder="PDF 压缩、JSON 对比、图片转换…" autocomplete="off" aria-controls="tool-list" aria-describedby="search-local"><kbd aria-hidden="true">/</kbd></div>
     <div class="search-feedback" id="search-feedback" hidden><span id="search-summary" role="status" aria-live="polite" aria-atomic="true"></span><span aria-hidden="true">·</span><a id="view-results" href="#search-result">查看结果</a></div>
-    <nav class="search-shortcuts" aria-label="常用工具"><a href="https://pdf.afeiii.com/zh/merge-pdf">合并 PDF</a><a href="https://convert.afeiii.com/image/">图片转换</a><a href="https://tools.afeiii.com/json-prettify">JSON 格式化</a></nav>
+    <nav class="search-shortcuts" aria-label="常用工具"><a href="https://pdf.afeiii.com/zh/merge-pdf">合并 PDF</a><a href="https://tools.afeiii.com/image-to-pdf">图片转 PDF 与 A4 排版</a><a href="https://convert.afeiii.com/image/">图片转换</a><a href="https://tools.afeiii.com/json-prettify">JSON 格式化</a></nav>
     <p class="search-local" id="search-local">搜索词仅在当前浏览器处理。</p>
   </div>
 </section>
