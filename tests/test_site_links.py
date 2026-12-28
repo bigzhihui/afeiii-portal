@@ -227,7 +227,9 @@ class NavigationBrowser(unittest.TestCase):
                 self.assertEqual(trigger.inner_text(), "Report an issue")
                 trigger.click()
                 self.assertEqual(dialog.locator("h2").inner_text(), "Report an issue")
-                self.assertIn("anonymous counts", dialog.locator(".feedbackfin-preference").inner_text())
+                preference = dialog.locator(".feedbackfin-preference").inner_text()
+                self.assertIn("Allow anonymous usage counts and Cloudflare Web Analytics on this site", preference)
+                self.assertIn("No input content is sent.", preference)
                 self.assertEqual(dialog.locator("a[target=_blank]").inner_text(), "Privacy information")
                 if site == "tools":
                     self.assertEqual(dialog.locator("textarea").input_value(), "abc")
@@ -235,6 +237,41 @@ class NavigationBrowser(unittest.TestCase):
                 dialog.get_by_role("button", name="Send feedback").click()
                 self.assertIn("description", dialog.locator(".feedbackfin-status").inner_text())
                 self.assertFalse(dialog.locator("input[type=checkbox]").is_checked())
+
+    def test_search_catalog_and_pdf_actions(self):
+        entries = json.loads((ROOT / "portal/data/tool-catalog.json").read_bytes())["entries"]
+        self.assertEqual(len(entries), 239)
+        cases = [(item["name"], item["id"], item["url"]) for item in entries]
+        actions = [("PDF" + name, key, url) for name, key, url in cases
+                   if key.startswith("pdf:") and "pdf" not in name.lower()]
+        self.assertEqual(len(actions), 36)
+        page = self.context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        for width in (1366, 375):
+            with self.subTest(width=width):
+                page.set_viewport_size({"width": width, "height": 812})
+                page.goto(origin("") + "/")
+                field = page.locator("#tool-search")
+                for query, key, url in cases + actions:
+                    field.fill(query)
+                    field.press("Enter")
+                    first = page.locator(".catalog-item:not([hidden]) a.tool-link").first
+                    self.assertEqual(first.evaluate(
+                        "a => [a.parentElement.dataset.id, a.href, document.activeElement === a]"
+                    ), [key, url, True], query)
+                for query in ("Word文档转PDF", "Excel表格转PDF"):
+                    field.fill(query)
+                    field.press("Enter")
+                    self.assertTrue(page.locator("#search-empty").is_visible())
+                    self.assertEqual(page.locator(".catalog-item:visible").count(), 0)
+                field.fill("照片转PNG")
+                field.press("Enter")
+                self.assertEqual(page.locator("a.tool-link:focus").get_attribute("href"),
+                                 origin("convert") + "/image/")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                self.assertEqual(page.url, origin("") + "/")
+        self.assertEqual(errors, [])
 
     def test_search_preserves_both_image_guides(self):
         page = self.context.new_page()

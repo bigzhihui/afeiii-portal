@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 from pathlib import Path
+import re
 import smtplib
 import tempfile
 import threading
@@ -150,6 +151,33 @@ class FeedbackTests(unittest.TestCase):
         self.rejected(400, {**item, "phase": "file_name"}, "events", "https://convert.afeiii.com")
         self.rejected(400, {**item, "filename": "SECRET.pdf"}, "events", "https://convert.afeiii.com")
 
+    def test_event_signature_covers_client_phases_scopes_and_outcome_deduplication(self):
+        import server
+        root = Path(__file__).resolve().parents[1]
+        widget = (root / "public/engagement/feedbackfin.js").read_text("utf-8")
+        # The release checks all six widget copies against this source.
+        def client_set(name):
+            declaration = re.search(r"const " + name + r" = new Set\(\[(.*?)\]\)", widget)
+            self.assertIsNotNone(declaration)
+            return set(re.findall(r"'([a-z_]+)'", declaration[1]))
+        outcomes = client_set("outcomes")
+        search = re.search(r"\^search_\(([^)]+)\)_\(([^)]+)\)\$", widget)
+        self.assertIsNotNone(search)
+        expected = {f"search_{action}_{group}" for action in search[1].split("|") for group in search[2].split("|")}
+        self.assertEqual(expected, server.SEARCH_PHASES)
+        self.assertEqual(outcomes, server.OUTCOMES)
+        self.assertEqual(client_set("phases") | outcomes, server.PHASES | set(server.SCOPED_PHASES))
+        catalog = json.loads((root / "public/engagement/catalog.json").read_bytes())
+        current = server.event_signature(catalog)
+        self.assertEqual(current, server.event_signature(dict(reversed(list(catalog.items())))))
+        original = server.valid_phase
+        for missing in ("search_hit_pdf", "format_error", "no_saving", "cancel", "guide_to_tool", "tool_to_guide"):
+            with self.subTest(missing=missing), patch.object(server, "valid_phase",
+                    lambda site, tool, phase: phase != missing and original(site, tool, phase)):
+                self.assertNotEqual(current, server.event_signature(catalog))
+        with patch.object(server, "OUTCOMES", server.OUTCOMES - {"cancel"}):
+            self.assertNotEqual(current, server.event_signature(catalog))
+
     def test_scoped_business_counts_and_first_outcome_win(self):
         store = Store(self.root / "business", Path(__file__).resolve().parents[1] / "public/engagement/catalog.json")
         for site, tool, phase in [
@@ -187,6 +215,51 @@ class FeedbackTests(unittest.TestCase):
             results = list(pool.map(lambda _: self.store.receive("https://convert.afeiii.com", "events", data, "1.2.3.4"), range(16)))
         self.assertEqual(len(results), 16)
         self.assertEqual(self.store.report()["counts"][0]["total"], 1)
+
+    def test_weekly_comparison_uses_two_complete_beijing_weeks_and_keeps_the_28_day_report(self):
+        # Exactly midnight on 2 January in China. Neither the new day nor future rows belong to a week.
+        now = dt.datetime(2027, 1, 1, 16, 0, tzinfo=dt.timezone.utc)
+        rows = [
+            ("2026-12-05", "portal", "home", "entry", 800),
+            ("2026-12-06", "portal", "home", "entry", 100),
+            ("2026-12-18", "portal", "home", "entry", 50),
+            ("2026-12-19", "portal", "home", "entry", 2),
+            ("2026-12-25", "portal", "home", "entry", 3),
+            ("2026-12-25", "portal", "home", "search_empty_image", 1),
+            ("2026-12-26", "portal", "home", "entry", 7),
+            ("2027-01-01", "portal", "home", "entry", 4),
+            ("2027-01-01", "convert", "convert", "success", 6),
+            ("2027-01-02", "portal", "home", "entry", 500),
+            ("2027-01-03", "portal", "home", "entry", 900),
+        ]
+        with self.store.connect() as db:
+            db.executemany("INSERT INTO counts VALUES(?,?,?,?,?)", rows)
+        with patch("server.dt.datetime", wraps=dt.datetime) as clock:
+            clock.now.side_effect = lambda zone: now.astimezone(zone)
+            self.store.maintain()
+        report = json.loads((self.store.state / "report.json").read_text(encoding="utf-8"))
+        def totals(period):
+            return {(r["site"], r["tool"], r["phase"]): r["total"] for r in period["counts"]}
+        self.assertEqual((report["start_day"], report["end_day"]), ("2026-12-06", "2027-01-02"))
+        self.assertEqual(totals(report)[("portal", "home", "entry")], 666)
+        current, previous = report["weekly"]["current"], report["weekly"]["previous"]
+        self.assertEqual((current["start_day"], current["end_day"]), ("2026-12-26", "2027-01-01"))
+        self.assertEqual((previous["start_day"], previous["end_day"]), ("2026-12-19", "2026-12-25"))
+        self.assertEqual(totals(current), {("portal", "home", "entry"): 11, ("convert", "convert", "success"): 6})
+        self.assertEqual(totals(previous), {("portal", "home", "entry"): 5, ("portal", "home", "search_empty_image"): 1})
+
+    def test_weekly_totals_do_not_backfill_absent_events_or_duplicate_feedback(self):
+        self.receive(self.feedback(contact="private@example.test"))
+        event = {"id": str(uuid.uuid4()), "site": "portal", "tool": "home", "phase": "search_hit_pdf"}
+        for _ in range(2):
+            self.store.receive("https://afeiii.com", "events", event, "127.0.0.1")
+        report = self.store.report()
+        self.assertEqual(report["counts"][0]["total"], 1)
+        for period in report["weekly"].values():
+            self.assertEqual(period["counts"], [])
+            self.assertNotIn("feedback", period)
+        self.assertNotIn("private@example.test", json.dumps(report["weekly"]))
+        self.assertEqual(len(report["feedback"]), 1)
 
     def test_retention_and_private_report(self):
         self.receive(self.feedback())
@@ -245,11 +318,19 @@ class FeedbackTests(unittest.TestCase):
         status, _, health = request("GET", "/healthz")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(health)["catalog_sha256"], hashlib.sha256((self.root / "catalog.json").read_bytes()).hexdigest())
+        self.assertRegex(json.loads(health)["events_sha256"], "^[a-f0-9]{64}$")
+        self.assertEqual(json.loads(health)["events_sha256"], self.store.events_sha256)
         self.assertEqual(request("GET", "/report")[0], 404)
         self.assertEqual(request("GET", "/report.json")[0], 404)
-        self.assertEqual(request("POST", "/engagement/v1/events", "x" * 12001, headers)[0], 413)
+        event = {"id": str(uuid.uuid4()), "site": "portal", "tool": "home", "phase": "entry"}
+        self.assertEqual(request("POST", "/engagement/v1/events", json.dumps(event).ljust(12000), headers)[0], 200)
+        # Both rejections must happen before the body is read. Wait for the response to the
+        # headers so a late body cannot race the server closing the socket on Windows.
+        oversized = {**headers, "Content-Length": "12001", "Expect": "100-continue"}
+        no_origin = {"Content-Type": "application/json", "Content-Length": "2", "Expect": "100-continue"}
+        self.assertEqual(request("POST", "/engagement/v1/events", headers=oversized)[0], 413)
         self.assertEqual(request("POST", "/engagement/v1/feedback", "{", headers)[0], 400)
-        self.assertEqual(request("POST", "/engagement/v1/feedback", "{}", {"Content-Type": "application/json"})[0], 403)
+        self.assertEqual(request("POST", "/engagement/v1/feedback", headers=no_origin)[0], 403)
         self.assertEqual(request("OPTIONS", "/engagement/v1/feedback", headers={"Origin": "https://afeiii.com", "Access-Control-Request-Method": "POST"})[0], 204)
         self.assertEqual(request("OPTIONS", "/engagement/v1/feedback", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})[0], 403)
 

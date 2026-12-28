@@ -106,6 +106,86 @@ test("every published title is the first result, including mixed Chinese and Lat
   for (const { id, name } of entries) assert.equal(search(entries, name)[0]?.id, id, name);
 });
 
+test("all 36 short PDF titles remain first with a PDF qualifier on either side", () => {
+  const actions = entries.filter(e => e.site === "pdf" && !/pdf/i.test(e.name));
+  assert.equal(actions.length, 36);
+  for (const { name, id } of actions) {
+    for (const query of ["PDF" + name, name + " PDF"]) {
+      assert.equal(search(entries, query)[0]?.id, id, query);
+    }
+  }
+  const extraction = search(entries, "ＰＤＦ 提取页面");
+  assert.equal(extraction[0]?.id, "pdf:extract-pages");
+  assert.equal(search(entries, "pdf extract pages")[0]?.id, "tools:pdf-extract-pages");
+  assert.ok(!extraction.some(e => e.id === "tools:pdf-translate"));
+  assert.ok(!search(entries, "PDF 页码").some(e => e.id === "pdf:merge-pdf"));
+  assert.deepEqual(search(entries, "PDF提取页面", { site: "tools" }).map(e => e.id), ["tools:pdf-extract-pages"]);
+});
+
+test("conversion intent keeps source and destination even with format labels and alternate spelling", () => {
+  for (const [id, queries] of Object.entries({
+    "pdf:pdf-to-word": ["PDF 转 Word 文档", "PDF文件转换为DOCX文档"],
+    "pdf:pdf-to-excel": ["PDF转Excel表格", "PDF 转 XLSX"],
+    "pdf:jpg-to-pdf": ["JPEG 转 PDF", "ＪＰＥＧ 图片 → ＰＤＦ 文件"],
+    "pdf:pdf-to-jpg": ["PDF转JPEG", "PDF to JPEG", "PDF文件转换成JPG图片"],
+    "pdf:pdf-to-text": ["PDF转TXT", "PDF转文字"],
+    "pdf:pdf-to-markdown": ["PDF转MD"],
+    "convert:image": ["照片转PNG", "图片转WebP", "JPG图片转换PNG格式", "把照片转成 JPG", "WebP转图片"],
+    "convert:video": ["视频转WebM", "MP4 视频转 MOV"],
+    "convert:audio": ["音频转MP3", "音乐转 WAV"],
+    "convert:document": ["Word文档转Markdown", "MD转DOCX"],
+  })) for (const query of queries) {
+    assert.deepEqual(search(entries, query).map(e => e.id), [id], query);
+  }
+  for (const query of ["PDF转换成图片", "PDF转为照片", "PDF 转 图像"]) {
+    const results = search(entries, query);
+    assert.equal(results[0]?.id, "pdf:pdf-to-jpg", query);
+    assert.ok(results.every(e => ["pdf:pdf-to-jpg", "tools:pdf-to-image"].includes(e.id)), query);
+  }
+  assert.equal(search(entries, "图片转换成 PDF")[0]?.id, "pdf:image-to-pdf");
+  assert.equal(search(entries, "PDF转图片", { site: "tools" })[0]?.id, "tools:pdf-to-image");
+  assert.deepEqual(search(entries, "照片转PNG", { category: "documents" }), []);
+});
+
+test("unsupported directions do not fall back to the reverse tool or incidental mentions", () => {
+  for (const query of [
+    "Word文档转PDF", "Word 文件转 PDF", "DOCX 文档转换成 PDF 文件", "Excel表格转PDF",
+    "XLSX文件 → PDF", "把 Word 转成 PDF", "文档转PDF", "PNG图片转HEIC", "图片转HEIC",
+    "视频转GIF", "WebM 转音频", "DOCX文档转CSV", "MP4转MP3", "PDF转MP3",
+  ]) assert.deepEqual(search(entries, query), [], query);
+  assert.equal(search(entries, "Word 转 PDF 排版变了")[0]?.id, "guide:word-pdf-layout");
+  assert.equal(search(entries, "PNG 转 JPG 背景变黑")[0]?.id, "guide:image-format-conversion");
+});
+
+test("PDF text extraction, table extraction and OCR go to distinct tools", () => {
+  for (const [id, queries] of Object.entries({
+    "pdf:pdf-to-text": ["PDF 提取文字", "提取 PDF 文本", "PDF 文字提取", "PDF文本提取", "PDF 文档转文字"],
+    "pdf:extract-tables": ["PDF 表格提取", "提取 PDF 表格"],
+    "pdf:ocr-pdf": ["PDF 图片转文字", "图片版 PDF 转文本", "PDF 照片转换为 TXT", "扫描 PDF 转文字", "扫描件转文字"],
+  })) for (const query of queries) {
+    assert.deepEqual(search(entries, query).map(e => e.id), [id], query);
+  }
+  assert.equal(search(entries, "为什么提取出来是空白？")[0]?.id, "guide:pdf-text-ocr");
+  assert.deepEqual(search(entries, "PDF 图片转文字", { site: "convert" }), []);
+});
+
+test("short task names find their tools without losing other uses of 转", () => {
+  for (const [query, id] of Object.entries({
+    "PDF 加页码": "pdf:page-numbers", "给 PDF 添加页码": "pdf:page-numbers",
+    "PDF 页面提取": "pdf:extract-pages", "PDF删除批注": "pdf:remove-annotations",
+    "文字转PDF": "pdf:txt-to-pdf", "图片合并成PDF": "pdf:image-to-pdf",
+    "PDF 旋转": "pdf:rotate-pdf", "反转页面": "pdf:reverse-pages",
+    "PDF合并": "pdf:merge-pdf", "PDF分割": "pdf:split-pdf",
+    "提取 PDF 图片": "pdf:extract-images", "PDF图片提取": "pdf:extract-images",
+    "编辑PDF书签": "pdf:bookmark", "添加 PDF 水印": "pdf:add-watermark",
+    "查看PDF元数据": "pdf:view-metadata", "移除PDF注释": "pdf:remove-annotations",
+    "时间戳转日期": "tools:date-converter", "图片转Base64": "tools:base64-file-converter",
+    "Base64转图片": "tools:base64-file-converter", "正则测试": "tools:regex-tester",
+    "JSON校验": "tools:json-prettify", "密码生成器": "tools:token-generator",
+    "在线制作简历": "resume:editor", "简历在线制作": "resume:editor",
+  })) assert.equal(search(entries, query)[0]?.id, id, query);
+});
+
 test("common task wording, scan intent and file sizes resolve to an applicable result", () => {
   for (const [id, terms] of Object.entries({
     "pdf:add-watermark": ["PDF加水印", "ＰＤＦ 加 水印", "为PDF添加水印", "加水印"],
@@ -120,6 +200,23 @@ test("common task wording, scan intent and file sizes resolve to an applicable r
   assert.deepEqual(search(entries, "扫描件转文字", { site: "resume" }), []);
   assert.deepEqual(search(entries, "找不到的工具200KB"), []);
   assert.deepEqual(search(entries, "不支持的格式转PNG"), []);
+});
+
+test("Chinese qualifiers preserve PDF tasks without reversing unsupported conversions", () => {
+  for (const [id, queries] of Object.entries({
+    "pdf:extract-images": ["从 PDF 提取图片", "从PDF中提取图片", "提取 PDF 中的图片"],
+    "pdf:extract-pages": ["从 PDF 提取页面", "提取 PDF 中的页面"],
+    "pdf:pdf-to-word": ["PDF 转可编辑 Word", "PDF 文件转换为可编辑 DOCX 文档"],
+    "pdf:txt-to-pdf": ["文本文件转 PDF", "文本文件转 PDF 文件"],
+    "pdf:email-to-pdf": ["邮件文件转 PDF", "邮件格式转 PDF"],
+    "pdf:font-to-outline": ["字体转换为轮廓", "字体转成轮廓"],
+    "pdf:split-pdf": ["拆分 PDF 文件", "PDF 文档拆分"],
+    "pdf:pdf-to-jpg": ["PDF 转图片格式", "PDF 文档转图片文件"],
+  })) for (const query of queries) assert.equal(search(entries, query)[0]?.id, id, query);
+  for (const query of ["Word 文档转 PDF", "邮件文件转 PNG", "从 PDF 提取不存在的字段", "字体转 PDF"]) {
+    assert.deepEqual(search(entries, query), [], query);
+  }
+  assert.deepEqual(search(entries, "从 PDF 提取图片", { site: "convert" }), []);
 });
 
 test("direct utilities rank ahead of guides and site directories", () => {

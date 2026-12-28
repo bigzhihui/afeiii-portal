@@ -29,6 +29,23 @@ SEARCH_PHASES = {"search_" + action + "_" + category
 ROOT = Path(__file__).resolve().parent
 
 
+SCOPED_PHASES = {
+    "guide_to_tool": lambda site, tool: site == "portal" and tool not in {
+        "home", "guides", "about", "privacy", "terms", "other"},
+    "tool_to_guide": lambda site, tool: site != "portal" and tool not in {
+        "other", "about", "privacy", "privacy-policy", "terms"},
+    "format_ok": lambda site, tool: (site, tool) == ("tools", "json-prettify"),
+    "format_error": lambda site, tool: (site, tool) == ("tools", "json-prettify"),
+    "no_saving": lambda site, tool: (site, tool) == ("pdf", "compress-pdf"),
+    "cancel": lambda site, tool: (site, tool) in {
+        ("pdf", "compress-pdf"), ("convert", "convert"), ("resume", "ats-checker")},
+}
+
+
+def event_page(site, tool):
+    return tool != "other" and (site, tool) != ("resume", "privacy")
+
+
 def valid_phase(site, tool, phase):
     if not isinstance(phase, str):
         return False
@@ -36,17 +53,16 @@ def valid_phase(site, tool, phase):
         return True
     if phase in SEARCH_PHASES:
         return (site, tool) == ("portal", "home")
-    if phase == "guide_to_tool":
-        return site == "portal" and tool not in {"home", "guides", "about", "privacy", "terms", "other"}
-    if phase == "tool_to_guide":
-        return site != "portal" and tool not in {"other", "about", "privacy", "privacy-policy", "terms"}
-    if phase in {"format_ok", "format_error"}:
-        return (site, tool) == ("tools", "json-prettify")
-    if phase == "no_saving":
-        return (site, tool) == ("pdf", "compress-pdf")
-    if phase == "cancel":
-        return (site, tool) in {("pdf", "compress-pdf"), ("convert", "convert"), ("resume", "ats-checker")}
-    return False
+    return phase in SCOPED_PHASES and SCOPED_PHASES[phase](site, tool)
+
+
+def event_signature(catalog):
+    """Fingerprint actual accepted events and mutually exclusive outcomes, never user data."""
+    phases = sorted(PHASES | SEARCH_PHASES | SCOPED_PHASES.keys())
+    rules = [(site, tool, [p for p in phases if valid_phase(site, tool, p)])
+             for site in sorted(catalog) for tool in sorted(catalog[site]) if event_page(site, tool)]
+    contract = json.dumps([sorted(OUTCOMES), rules], separators=(",", ":"))
+    return hashlib.sha256(contract.encode("utf-8")).hexdigest()
 
 
 def valid_contact(value):
@@ -71,6 +87,7 @@ class Store:
         source = Path(catalog).read_text(encoding="utf-8")
         self.catalog = json.loads(source)
         self.catalog_sha256 = hashlib.sha256(source.encode("utf-8")).hexdigest()
+        self.events_sha256 = event_signature(self.catalog)
         self.lock = threading.Lock()
         self.secret = secrets.token_bytes(32)
         self.rates = OrderedDict()
@@ -125,7 +142,7 @@ class Store:
             raise Rejected(403, "来源无效。")
         if not isinstance(tool, str) or tool not in self.catalog.get(site, {}):
             raise Rejected(400, "工具标识无效。")
-        if channel == "events" and (tool == "other" or (site, tool) == ("resume", "privacy")):
+        if channel == "events" and not event_page(site, tool):
             raise Rejected(400, "该页面仅接受主动反馈。")
         try:
             request_id = str(uuid.UUID(data["id"]))
@@ -177,18 +194,29 @@ class Store:
         return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).isoformat()
 
     def report(self):
-        end_day = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
-        start_day = end_day - dt.timedelta(days=27)
+        now = dt.datetime.now(dt.timezone.utc)
+        today = now.astimezone(dt.timezone(dt.timedelta(hours=8))).date()
         with self.connect() as db:
-            counts = [dict(row) for row in db.execute("SELECT site,tool,phase,sum(total) AS total FROM counts WHERE day>=? GROUP BY site,tool,phase", (start_day.isoformat(),))]
+            # One snapshot for the rolling total, both complete weeks and the inbox.
+            db.execute("BEGIN")
+
+            def period(start, end):
+                rows = db.execute("""SELECT site,tool,phase,sum(total) AS total FROM counts
+                                     WHERE day BETWEEN ? AND ? GROUP BY site,tool,phase""",
+                                  (str(start), str(end)))
+                return {"start_day": str(start), "end_day": str(end), "counts": [dict(row) for row in rows]}
+
+            recent = period(today - dt.timedelta(days=27), today)
+            weekly = {"current": period(today - dt.timedelta(days=7), today - dt.timedelta(days=1)),
+                      "previous": period(today - dt.timedelta(days=14), today - dt.timedelta(days=8))}
             feedback = [dict(row) for row in db.execute("SELECT id,created,site,tool,kind,message,contact,mail_state FROM feedback ORDER BY created DESC LIMIT 100")]
             pending = db.execute("SELECT count(*) FROM feedback WHERE mail_state!='accepted'").fetchone()[0]
             oldest_pending = db.execute("SELECT min(created) FROM feedback WHERE mail_state!='accepted'").fetchone()[0]
         # Keep retired tools readable in historical reports without accepting new submissions.
         labels = self.catalog
-        if any(row["site"] == "pdf" and row["tool"] == "remove-restrictions" for row in counts + feedback):
+        if any(row["site"] == "pdf" and row["tool"] == "remove-restrictions" for row in recent["counts"] + feedback):
             labels = {**labels, "pdf": {**labels.get("pdf", {}), "remove-restrictions": "移除限制（已停用）"}}
-        return {"updated_at": dt.datetime.now(dt.timezone.utc).isoformat(), "days": 28, "start_day": str(start_day), "end_day": str(end_day), "counts": counts, "feedback": feedback,
+        return {"updated_at": now.isoformat(), "days": 28, **recent, "weekly": weekly, "feedback": feedback,
                 "mail_pending": pending, "mail_oldest_pending": oldest_pending, "catalog": labels,
                 "note": "操作次数来自允许匿名统计的浏览器，非用户数；下载表示浏览器触发下载，不代表文件已保存。未接入操作不补零。"}
 
@@ -299,7 +327,8 @@ def make_server(store, port):
             try:
                 with store.connect() as db:
                     db.execute("SELECT 1 FROM feedback LIMIT 1").fetchone()
-                self.reply(200, {"status": "ok", "catalog_sha256": store.catalog_sha256})
+                self.reply(200, {"status": "ok", "catalog_sha256": store.catalog_sha256,
+                                 "events_sha256": store.events_sha256})
             except sqlite3.Error:
                 self.reply(503, {"status": "unavailable"})
 

@@ -1,4 +1,4 @@
-import { search } from "./search.mjs";
+import { matchesToolTerm, normalize, search } from "./search.mjs";
 
 const input = document.querySelector("#tool-search");
 const buttons = [...document.querySelectorAll("[data-filter]")];
@@ -12,6 +12,9 @@ const more = document.querySelector("#show-more");
 const empty = document.querySelector("#search-empty");
 const entries = JSON.parse(document.querySelector("#tool-catalog").textContent);
 const nodes = new Map([...list.children].map((node) => [node.dataset.id, node]));
+// Short titles such as 提取图片 describe a PDF task even without a PDF qualifier.
+const pdfTerms = new Set(entries.filter(entry => entry.site === "pdf")
+  .flatMap(entry => [entry.name, ...entry.aliases].map(normalize)));
 const pageSize = 12;
 let category = "all";
 let limit = pageSize;
@@ -22,7 +25,7 @@ let opened = false;
 // No query or derived identifier leaves this module.
 function searchCategory() {
   const query = input.value.normalize("NFKC").toLowerCase();
-  if (/pdf|ocr|扫描件/.test(query)) return "pdf";
+  if (/pdf|ocr|扫描件/.test(query) || matchesToolTerm(pdfTerms, query)) return "pdf";
   if (/图片|照片|图像|png|jpe?g|webp|heic|gif|avif/.test(query)) return "image";
   if (/音频|音乐|mp3|wav|flac|aac/.test(query)) return "audio";
   if (/视频|mp4|webm|mkv|mov格式/.test(query)) return "video";
@@ -49,10 +52,7 @@ function countSearch(open = false) {
 }
 
 function filter(reset = true) {
-  if (reset) {
-    limit = pageSize;
-    counted = opened = false;
-  }
+  if (reset) limit = pageSize;
   const matches = search(entries, input.value.trim(), { category, site: siteSelect.value });
   for (const node of nodes.values()) node.hidden = true;
   const fragment = document.createDocumentFragment();
@@ -79,7 +79,11 @@ viewResults?.addEventListener("click", (event) => {
   result.scrollIntoView({ block: "start" });
   result.focus({ preventScroll: true });
 });
-input.addEventListener("input", () => filter());
+// Site, category and pagination changes belong to the same search.
+input.addEventListener("input", () => {
+  counted = opened = false;
+  filter();
+});
 input.addEventListener("change", () => countSearch());
 list.addEventListener("click", event => {
   if (event.target.closest(".catalog-item:not([hidden]) a")) countSearch(true);

@@ -42,7 +42,7 @@ async function checkConsent(context, page, bodies) {
   // An unavailable registry must leave the opt-out reachable and never send a guessed tool.
   const offline = await context.newPage();
   await offline.route('**/engagement/catalog.json', r => r.fulfill({status:503, body:'{}'}));
-  await offline.addInitScript(() => localStorage.setItem('afeiii-anonymous-usage', 'yes'));
+  await offline.addInitScript(() => localStorage.setItem('afeiii-anonymous-usage', 'yes-v2'));
   await offline.goto(page.url());
   await offline.locator('[data-feedbackfin-button]').click({timeout:3000});
   await offline.locator(box).uncheck();
@@ -191,7 +191,7 @@ async function checkSlowCatalog(context, bodies) {
       const page = await context.newPage();
       let posts = 0;
       await context.addInitScript(signal => {
-        localStorage.setItem('afeiii-anonymous-usage', 'yes');
+        localStorage.setItem('afeiii-anonymous-usage', 'yes-v2');
         if (signal === 'storageUnavailable') {
           Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('Blocked', 'SecurityError'); }});
         } else {

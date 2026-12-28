@@ -49,6 +49,8 @@
         "lowercase",
         "uppercase",
         "password",
+        "密码生成器",
+        "随机密码生成器",
         "Token 生成器"
       ],
       "kind": "tool"
@@ -321,6 +323,8 @@
         "时间戳",
         "时间戳转换",
         "Unix时间",
+        "时间戳转日期",
+        "日期转时间戳",
         "日期时间转换器"
       ],
       "kind": "tool"
@@ -417,6 +421,8 @@
         "web",
         "data",
         "format",
+        "图片转Base64",
+        "Base64转图片",
         "Base64 文件转换器"
       ],
       "kind": "tool"
@@ -1208,7 +1214,9 @@
         "删除",
         "拆分",
         "分割",
-        "页面"
+        "页面",
+        "PDF提取页面",
+        "PDF删除页面"
       ],
       "kind": "tool"
     },
@@ -1265,6 +1273,9 @@
         "转PDF",
         "扫描件",
         "合成",
+        "图片合并成PDF",
+        "图片合并PDF",
+        "合并图片为PDF",
         "图片转 PDF"
       ],
       "kind": "tool"
@@ -1448,6 +1459,8 @@
         "JSON格式化",
         "JSON美化",
         "整理JSON",
+        "JSON校验",
+        "校验JSON",
         "json format"
       ],
       "kind": "tool"
@@ -1622,6 +1635,8 @@
         "tester",
         "sample",
         "expression",
+        "正则测试",
+        "正则表达式测试",
         "正则表达式测试器 (Regex Tester)"
       ],
       "kind": "tool"
@@ -2265,7 +2280,11 @@
       "url": "https://pdf.afeiii.com/zh/extract-pages",
       "aliases": [
         "Extract Pages",
-        "extract pages"
+        "extract pages",
+        "页面提取",
+        "提取PDF页面",
+        "提取指定页面",
+        "从PDF中提取页面"
       ],
       "kind": "tool"
     },
@@ -2330,7 +2349,11 @@
       "url": "https://pdf.afeiii.com/zh/page-numbers",
       "aliases": [
         "Page Numbers",
-        "page numbers"
+        "page numbers",
+        "加页码",
+        "添加页码",
+        "插入页码",
+        "给PDF添加页码"
       ],
       "kind": "tool"
     },
@@ -2533,7 +2556,10 @@
       "url": "https://pdf.afeiii.com/zh/image-to-pdf",
       "aliases": [
         "Images to PDF",
-        "image to pdf"
+        "image to pdf",
+        "图片合并成PDF",
+        "图片合并PDF",
+        "合并图片为PDF"
       ],
       "kind": "tool"
     },
@@ -2888,7 +2914,8 @@
       "url": "https://pdf.afeiii.com/zh/pdf-to-excel",
       "aliases": [
         "PDF to Excel",
-        "pdf to excel"
+        "pdf to excel",
+        "PDF转XLSX"
       ],
       "kind": "tool"
     },
@@ -2941,7 +2968,10 @@
       "url": "https://pdf.afeiii.com/zh/extract-images",
       "aliases": [
         "Extract Images",
-        "extract images"
+        "extract images",
+        "图片提取",
+        "提取图像",
+        "提取内嵌图片"
       ],
       "kind": "tool"
     },
@@ -2980,7 +3010,13 @@
       "url": "https://pdf.afeiii.com/zh/pdf-to-text",
       "aliases": [
         "PDF to Text",
-        "pdf to text"
+        "pdf to text",
+        "PDF转TXT",
+        "PDF转文字",
+        "提取文字",
+        "提取文本",
+        "文字提取",
+        "文本提取"
       ],
       "kind": "tool"
     },
@@ -2997,6 +3033,8 @@
         "OCR",
         "PDF OCR",
         "扫描件转文字",
+        "扫描件转文本",
+        "扫描件转TXT",
         "扫描PDF转文字",
         "扫描件识别文字",
         "扫描件文字识别",
@@ -3104,7 +3142,8 @@
       "url": "https://pdf.afeiii.com/zh/extract-tables",
       "aliases": [
         "Extract Tables",
-        "extract tables"
+        "extract tables",
+        "表格提取"
       ],
       "kind": "tool"
     },
@@ -4214,6 +4253,9 @@
         "简历",
         "简历模板",
         "制作简历",
+        "在线制作简历",
+        "简历在线制作",
+        "简历生成器",
         "简历编辑",
         "简历下载",
         "简历导出",
@@ -4283,6 +4325,10 @@
         "HTTPS证书查询",
         "证书有效期",
         "证书过期查询",
+        "查证书",
+        "证书过期时间",
+        "SSL证书过期",
+        "网站SSL检测",
         "SSL 证书"
       ],
       "kind": "tool"

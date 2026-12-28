@@ -35,9 +35,9 @@
       submit: '发送反馈',
       email: '也可发送邮件',
       preference:
-        '允许匿名操作统计（仅本站，记录进入、搜索类别与命中情况、指南跳转、操作结果和触发下载，不含输入内容）',
+        '允许匿名操作统计和 Cloudflare 访问统计（仅本站，含页面性能、搜索类别、指南跳转、操作结果和触发下载，不含输入内容）',
       blocked: ' 浏览器已启用 DNT 或 GPC，统计已关闭。',
-      noStorage: ' 无法保存偏好，本页不发送操作统计。',
+      noStorage: ' 无法保存偏好，本页统计已关闭。',
       length: '问题描述请填写 5–2000 个字符。',
       invalidEmail:
         '请填写完整邮箱，例如 name@example.com，最多 120 个字符。也可以留空。',
@@ -68,7 +68,7 @@
       submit: 'Send feedback',
       email: 'Or email us',
       preference:
-        'Allow anonymous counts on this site only (page visits, search categories and matches, guide clicks, operation results and download requests). No input content is sent.',
+        'Allow anonymous usage counts and Cloudflare Web Analytics on this site (page visits, performance, search categories, guide clicks, tool results and download requests). No input content is sent.',
       blocked: ' DNT or GPC is active. Counts are off.',
       noStorage:
         ' This preference cannot be saved. Counts are off on this page.',
@@ -105,7 +105,7 @@
       submit: 'إرسال الملاحظات',
       email: 'أو راسلنا بالبريد',
       preference:
-        'السماح بإحصاءات مجهولة لهذا الموقع فقط (زيارة الصفحة وفئات البحث ونتائجه ونقرات الأدلة ومراحل العمليات ونتائجها وطلبات التنزيل، دون محتوى المدخلات).',
+        'السماح بإحصاءات الاستخدام المجهولة وCloudflare Web Analytics لهذا الموقع فقط (الزيارات والأداء وفئات البحث ونقرات الأدلة ونتائج العمليات وطلبات التنزيل دون محتوى المدخلات).',
       blocked: ' أوقف المتصفح الإحصاءات عبر DNT أو GPC.',
       noStorage: ' تعذر حفظ التفضيل. الإحصاءات متوقفة في هذه الصفحة.',
       length: 'اكتب وصفًا يتراوح طوله بين 5 و2000 حرف.',
@@ -144,6 +144,8 @@
   const outcomes = new Set(['success', 'failure', 'cancel', 'no_saving']);
   const phases = new Set(['entry', 'start', 'download', 'guide_to_tool', 'tool_to_guide', 'format_ok', 'format_error', ...outcomes]);
   const preferenceKey = 'afeiii-anonymous-usage';
+  // A previous 'yes' covered first-party counts only, never the third-party beacon.
+  const consent = 'yes-v2';
   const privacy = () =>
     navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
   let storageBlocked = false;
@@ -159,16 +161,67 @@
   function allowed() {
     if (privacy() || storageBlocked) return false;
     try {
-      return localStorage.getItem(preferenceKey) === 'yes';
+      return localStorage.getItem(preferenceKey) === consent;
     } catch {
       storageBlocked = true;
       return false;
     }
   }
+  // All six sites expose an inert token only on eligible initial pages. A route
+  // change must never turn an editor, a conversion job or a private URL into a view.
+  const landingPath = location.pathname;
+  let analyticsStarted = false;
+
+  function startAnalytics() {
+    if (analyticsStarted || location.pathname !== landingPath || !allowed()) return;
+    const token = document.querySelector('[data-afeiii-analytics]')?.dataset.afeiiiAnalytics;
+    if (!token || !/^[0-9a-f]{32}$/i.test(token) || document.querySelector('script[data-cf-beacon]')) return;
+
+    // Removing an executed script cannot remove its page-hide callbacks. Guard
+    // only Cloudflare RUM requests, including a send after another tab opted out.
+    const canReport = () => location.pathname === landingPath && allowed();
+    const rum = (input) => {
+      const value = input instanceof Request ? input.url : input;
+      if (!String(value).includes('/cdn-cgi/rum')) return false;
+      const url = new URL(value, document.baseURI);
+      return url.pathname === '/cdn-cgi/rum' &&
+        (url.origin === location.origin || url.origin === 'https://cloudflareinsights.com');
+    };
+    const beacon = navigator.sendBeacon;
+    const request = window.fetch;
+    const xhr = XMLHttpRequest.prototype;
+    const { open, send } = xhr;
+    const reports = new WeakSet();
+    if (beacon) navigator.sendBeacon = function (...args) {
+      if (rum(args[0]) && !canReport()) return false;
+      return beacon.apply(this, args);
+    };
+    window.fetch = function (...args) {
+      if (rum(args[0]) && !canReport()) return Promise.resolve(new Response(null, { status: 403 }));
+      return request.apply(this, args);
+    };
+    xhr.open = function (...args) {
+      if (rum(args[1])) reports.add(this);
+      else reports.delete(this);
+      return open.apply(this, args);
+    };
+    xhr.send = function (...args) {
+      if (reports.has(this) && !canReport()) return this.abort();
+      return send.apply(this, args);
+    };
+
+    analyticsStarted = true;
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    script.dataset.cfBeacon = JSON.stringify({ token, spa: false });
+    document.head.append(script);
+  }
+
   function refreshPreference(event) {
     const enabled = allowed();
     // A later opt-in must not revive work queued before withdrawal.
-    if (!enabled || (event?.type === 'storage' && event.newValue !== 'yes')) {
+    if (!enabled || (event?.type === 'storage' && event.newValue !== consent)) {
       if (!catalog && visit) visit.counted = false;
       operations.clear();
       pending.length = 0;
@@ -184,7 +237,7 @@
   function setPreference(event) {
     const enabled = event.currentTarget.checked && !privacy();
     try {
-      localStorage.setItem(preferenceKey, enabled ? 'yes' : 'no');
+      localStorage.setItem(preferenceKey, enabled ? consent : 'no');
     } catch {
       storageBlocked = true;
       if (!enabled) {
@@ -196,7 +249,10 @@
       }
     }
     refreshPreference();
-    if (enabled) entry(true);
+    if (enabled) {
+      entry(true);
+      startAnalytics();
+    }
   }
 
   // Share a single request. A later visit, operation or submission can retry a failed load.
@@ -618,6 +674,9 @@
       entry();
     });
   }
+  // Per-site deferred allowlists may run before or after this script.
+  if (document.readyState === 'complete') startAnalytics();
+  else document.addEventListener('DOMContentLoaded', startAnalytics, { once: true });
   entry();
   void loadCatalog().catch(() => {
     /* The user can still change consent. */

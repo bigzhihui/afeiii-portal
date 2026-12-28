@@ -241,7 +241,13 @@ test("information pages distinguish local data, account records and external ser
   for (const term of ["IndexedDB", "30 分钟", "清除待导入文件", "JSON Hero", "90 天", "匿名操作统计", "DNT", "GPC", "https://check.afeiii.com/privacy-policy", "https://resume.afeiii.com/privacy"]) assert.ok(privacy.includes(term), term);
   const feedback = privacy.match(/<section id="feedback">([\s\S]*?)<\/section>/)?.[1] ?? "";
   for (const term of ["90 天", "邮件副本", "删除反馈", "support@afeiii.com"]) assert.ok(feedback.includes(term), term);
-  assert.equal(privacy.includes("主站已启用 Cloudflare Web Analytics"), privacy.includes("static.cloudflareinsights.com/beacon.min.js"));
+  for (const path of paths) {
+    const html = read(path + "index.html");
+    assert.ok(!html.includes("static.cloudflareinsights.com/beacon.min.js"), path);
+    assert.equal(/<template data-afeiii-analytics="[a-f0-9]{32}"><\/template>/i.test(html),
+      process.env.CF_WEB_ANALYTICS_TOKEN !== "", path);
+  }
+  assert.ok(privacy.includes("同一个开关"));
   assert.ok(read("about/index.html").includes("/guides/merge-compress-pdf/#size-test"));
   assert.ok(read("terms/index.html").includes("/guides/resume-create-export/#ats"));
   for (const page of ["about", "terms", "privacy"]) {

@@ -112,7 +112,7 @@ class EngagementFlows(unittest.TestCase):
             } finally { server.close(); }
         """], cwd=ROOT / "web-check", timeout=25)
         with self.site("check") as (page, store, _):
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
             page.route("**/ssl/example.com", lambda route: route.fulfill(content_type="text/html", body=html))
             errors = [{"error": "local only"}, {"subject": {"CN": "example.com"}, "issuer": {"O": "test"},
                                                "valid_from": "Jan 1 00:00:00 2025 GMT", "valid_to": "Jan 1 00:00:00 2028 GMT"}]
@@ -154,10 +154,256 @@ class EngagementFlows(unittest.TestCase):
             self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
                              {"entry": 1, "search_hit_image": 1, "search_open_image": 1, "search_empty_pdf": 1})
 
+    def test_search_filters_do_not_restart_a_confirmed_query(self):
+        with self.site("") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+            with receipt(page, "entry"):
+                page.goto(origin("") + "/")
+            page.evaluate("window.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault() })")
+            field = page.locator("#tool-search")
+            site = page.locator("#site-filter")
+            result = page.locator('[data-id="pdf:extract-pages"] a.tool-link')
+            field.fill("PDF 提取页面")
+            with receipt(page, "search_hit_pdf"):
+                field.press("Tab")
+            site.select_option("pdf")
+            with receipt(page, "search_open_pdf"):
+                result.click()
+            site.select_option("all")
+            page.locator('[data-filter="all"]').click()
+            result.click()
+            field.press("Enter")
+            field.fill("SSL 检测")
+            with receipt(page, "search_hit_check"):
+                field.press("Enter")
+            field.press("Escape")
+            field.fill("SSL 检测")
+            with receipt(page, "search_hit_check"):
+                field.press("Enter")
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"entry": 1, "search_hit_pdf": 1, "search_open_pdf": 1, "search_hit_check": 2})
+
+    def test_short_pdf_titles_and_aliases_keep_their_anonymous_category(self):
+        with self.site("") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+            with receipt(page, "entry"):
+                page.goto(origin("") + "/")
+            titles = page.locator("#tool-catalog").evaluate("""node => JSON.parse(node.textContent)
+                .filter(item => item.site === 'pdf' && !/pdf/i.test(item.name)).map(item => item.name)""")
+            self.assertEqual(len(titles), 36)
+            field = page.locator("#tool-search")
+            for query in [*titles, "加水印", "加页码", "页面提取"]:
+                field.fill(query)
+                with page.expect_response(lambda r: r.url.endswith("/v1/events") and r.request.method == "POST") as event:
+                    field.press("Enter")
+                self.assertEqual(event.value.request.post_data_json["phase"], "search_hit_pdf", query)
+            page.evaluate("window.addEventListener('click', e => e.preventDefault(), {once:true})")
+            with receipt(page, "search_open_pdf"):
+                page.locator('[data-id="pdf:extract-pages"] a.tool-link').click()
+            field.fill("图片压缩")
+            with receipt(page, "search_hit_image"):
+                field.press("Enter")
+            self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
+                             {"entry": 1, "search_hit_pdf": 39, "search_open_pdf": 1, "search_hit_image": 1})
+
+    def test_search_conversion_variants_use_the_matched_pdf_category(self):
+        with self.site("") as (page, store, _):
+            page.goto(origin("") + "/")
+            page.locator(BUTTON).click()
+            with receipt(page, "entry"):
+                page.locator(CONSENT).check()
+            page.keyboard.press("Escape")
+            page.evaluate("window.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault() })")
+            field = page.locator("#tool-search")
+            for term in ("字体转换为轮廓", "将字体转成轮廓", "字体 → 轮廓", "字体转轮廓"):
+                field.fill(term)
+                with page.expect_response(lambda r: r.url.endswith("/v1/events") and r.request.method == "POST") as hit:
+                    field.press("Enter")
+                target = page.locator('[data-id="pdf:font-to-outline"] a.tool-link:focus')
+                self.assertEqual(target.count(), 1, term)
+                self.assertEqual(hit.value.request.post_data_json["phase"], "search_hit_pdf", term)
+                with receipt(page, "search_open_pdf"):
+                    target.click()
+            field.fill("轮廓转字体")
+            with receipt(page, "search_empty_other"):
+                field.press("Enter")
+            field.fill("PNG 转换为 JPG")
+            with receipt(page, "search_hit_image"):
+                field.press("Enter")
+            self.assertEqual({row["phase"]: row["total"] for row in store.report()["counts"]},
+                             {"entry": 1, "search_hit_pdf": 4, "search_open_pdf": 4,
+                              "search_empty_other": 1, "search_hit_image": 1})
+
+    def test_resume_prerender_head_stays_present_until_replaced(self):
+        with self.site("resume") as (page, _, _):
+            # Observe the hand-off itself. A check after network idle misses transient blank titles.
+            page.add_init_script("""
+                const readHead = () => [document.title, document.querySelector('meta[name=description]')?.content];
+                window.headGaps = [];
+                new MutationObserver(() => {
+                    const head = readHead();
+                    if (window.firstHead && !head.every(Boolean)) window.headGaps.push(head.map(Boolean));
+                    if (!window.firstHead && head.every(Boolean)) window.firstHead = head;
+                }).observe(document, {subtree:true, childList:true, characterData:true,
+                                      attributes:true, attributeFilter:['content']});
+            """)
+            for path in public_pages("resume"):
+                with self.subTest(path=path):
+                    url = origin("resume") + path
+                    page.goto(url, wait_until="networkidle")
+                    self.assertEqual(page.locator('link[rel=canonical]').get_attribute("href"), url)
+                    self.assertEqual(page.locator("head title").count(), 1)
+                    self.assertEqual(page.locator("head meta[name=description]").count(), 1)
+                    self.assertEqual(page.evaluate("window.firstHead"),
+                                     [page.title(), page.locator("head meta[name=description]").get_attribute("content")])
+                    self.assertEqual(page.evaluate("window.headGaps"), [])
+
+    def test_resume_deferred_routes_replace_the_generic_shell_head(self):
+        with self.site("resume") as (page, _, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+            # Account routes start with the empty app shell, without a preloaded router.
+            shell = asset("resume", "/index.html")
+            for path in ("/auth/login", "/auth/register", "/auth/forgot-password"):
+                with self.subTest(path=path):
+                    url = origin("resume") + path
+                    page.route(url, lambda r: r.fulfill(path=shell, content_type="text/html"))
+                    page.goto(url, wait_until="networkidle")
+                    self.assertEqual(page.url, url)
+                    page.locator("form").first.wait_for(state="attached")
+                    self.assertEqual(page.locator("head title").count(), 1)
+                    self.assertTrue(page.title())
+                    self.assertEqual(page.locator("head meta[name=description]").count(), 1)
+                    self.assertEqual(page.locator("script[data-cf-beacon]").count(), 0)
+
+    def test_public_analytics_requires_consent_on_each_site(self):
+        for site in ("", "pdf", "tools", "convert", "check", "resume"):
+            with self.subTest(site=site), self.site(site) as (page, store, _):
+                loads = []
+                page.route("https://static.cloudflareinsights.com/**", lambda r: (
+                    loads.append(r.request.url), r.fulfill(content_type="text/javascript", body="window.beaconLoaded = true")))
+                url = origin(site) + ("/zh/" if site == "pdf" else "/")
+                page.goto(url, wait_until="networkidle")
+                self.assertEqual(loads, [])
+                page.locator(BUTTON).click()
+                self.assertFalse(page.locator(CONSENT).is_checked())
+                self.assertIn("Cloudflare", page.locator(".feedbackfin-preference").inner_text())
+                with receipt(page, "entry"):
+                    page.locator(CONSENT).check()
+                page.wait_for_function("window.beaconLoaded === true")
+                config = page.locator("script[data-cf-beacon]").evaluate("s => JSON.parse(s.dataset.cfBeacon)")
+                self.assertFalse(config["spa"])
+                self.assertRegex(config["token"], r"^[a-f0-9]{32}$")
+                page.reload(wait_until="networkidle")
+                self.assertEqual(loads, ["https://static.cloudflareinsights.com/beacon.min.js"] * 2)
+                page.locator(BUTTON).click()
+                page.locator(CONSENT).uncheck()
+                page.reload(wait_until="networkidle")
+                self.assertEqual(len(loads), 2)
+                self.assertEqual([r["total"] for r in store.report()["counts"] if r["phase"] == "entry"], [2])
+
+    def test_analytics_never_promotes_legacy_consent_or_overrides_privacy(self):
+        for signal in ("legacy", "doNotTrack", "globalPrivacyControl", "blocked"):
+            with self.subTest(signal=signal), self.site("", denied=signal == "blocked") as (page, store, _):
+                if signal == "legacy":
+                    page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+                elif signal != "blocked":
+                    page.add_init_script("""
+                        localStorage.setItem('afeiii-anonymous-usage','yes-v2');
+                        Object.defineProperty(navigator, '%s', {value: %s});
+                    """ % (signal, "'1'" if signal == "doNotTrack" else "true"))
+                loads = []
+                page.on("request", lambda req: loads.append(req.url) if "cloudflareinsights.com" in req.url else None)
+                page.goto(origin("") + "/", wait_until="networkidle")
+                page.locator(BUTTON).click()
+                self.assertFalse(page.locator(CONSENT).is_checked())
+                self.assertEqual(page.locator(CONSENT).is_disabled(), signal != "legacy")
+                self.assertEqual(loads, [])
+                self.assertEqual(store.report()["counts"], [])
+
+    def test_withdrawal_stops_loaded_analytics_without_losing_work(self):
+        with self.site("") as (page, store, _):
+            reports = []
+
+            def collect(route):
+                reports.append(route.request.url)
+                route.fulfill(status=204, headers={"Access-Control-Allow-Origin": "*"})
+
+            # Simulate a previously loaded script reporting on page hide, including its fallbacks.
+            page.route("**/cdn-cgi/rum*", collect)
+            page.route("https://static.cloudflareinsights.com/**", lambda route: route.fulfill(
+                content_type="text/javascript", body="""
+                    const send = navigator.sendBeacon.bind(navigator);
+                    const request = window.fetch;
+                    window.reportPerformance = () => {
+                        send('/cdn-cgi/rum?from=beacon', 'test');
+                        request('/cdn-cgi/rum?from=fetch', {method:'POST'});
+                        const req = new XMLHttpRequest();
+                        req.open('POST', 'https://cloudflareinsights.com/cdn-cgi/rum');
+                        req.send('test');
+                    };
+                """))
+            page.goto(origin("") + "/", wait_until="networkidle")
+            page.locator(BUTTON).click()
+            page.locator(MESSAGE).fill(TEXT)
+            page.locator(CONSENT).check()
+            page.wait_for_function("typeof window.reportPerformance === 'function'")
+            # A previous network-idle signal can predate this batch. Observe each transport.
+            with (page.expect_response("**/cdn-cgi/rum?from=beacon"),
+                  page.expect_response("**/cdn-cgi/rum?from=fetch"),
+                  page.expect_response("https://cloudflareinsights.com/cdn-cgi/rum")):
+                page.evaluate("window.reportPerformance()")
+            self.assertEqual(len(reports), 3)
+            second = page.context.new_page()
+            second.goto(origin("") + "/", wait_until="networkidle")
+            second.locator(BUTTON).click()
+            second.locator(CONSENT).uncheck()
+            page.wait_for_function("!document.querySelector('.feedbackfin-preference input').checked")
+            page.evaluate("window.reportPerformance()")
+            self.assertEqual(page.locator(MESSAGE).input_value(), TEXT)
+            with submitted(page) as sent:
+                page.locator(SEND).click()
+            self.assertEqual(sent.value.status, 201)
+            self.assertEqual(len(reports), 3)
+            self.assertEqual(len(store.report()["feedback"]), 1)
+
+    def test_analytics_stays_on_initial_page_without_blocking_normal_requests(self):
+        with self.site("convert") as (page, _, _):
+            reports = []
+
+            def collect(route):
+                reports.append(route.request.method)
+                route.fulfill(status=204)
+
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+            page.route("**/cdn-cgi/rum", collect)
+            page.route("https://static.cloudflareinsights.com/**", lambda r: r.fulfill(
+                content_type="text/javascript", body="""
+                    const request = window.fetch;
+                    window.reportPerformance = () =>
+                        request(new Request('/cdn-cgi/rum', {method: 'POST'})).then(r => r.ok);
+                """))
+            page.goto(origin("convert") + "/", wait_until="networkidle")
+            self.assertTrue(page.evaluate("window.reportPerformance()"))
+            navigate(page, "convert", "/image/")
+            self.assertFalse(page.evaluate("window.reportPerformance()"))
+            self.assertTrue(page.evaluate("fetch('/engagement/catalog.json').then(r => r.ok)"))
+            self.assertEqual(reports, ["POST"])
+
+    def test_analytics_does_not_start_on_excluded_routes(self):
+        for site, path in (("check", "/ssl"), ("convert", "/convert/"), ("convert", "/settings/")):
+            with self.subTest(site=site, path=path), self.site(site) as (page, _, _):
+                page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+                loads = []
+                page.on("request", lambda req: loads.append(req.url) if "cloudflareinsights.com" in req.url else None)
+                page.goto(origin(site) + path, wait_until="networkidle")
+                page.locator(BUTTON).click()
+                self.assertTrue(page.locator(CONSENT).is_checked())
+                self.assertEqual(loads, [])
+
     def test_guides_record_only_configured_clicks_in_the_current_site(self):
         from test_site_links import PAIRS
         with self.site("", cross_site=True) as (page, store, _):
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
             pairs = 0
             for slug, (site, paths) in PAIRS.items():
                 guide = origin("") + "/guides/" + slug + "/"
@@ -188,7 +434,7 @@ class EngagementFlows(unittest.TestCase):
 
     def test_ats_ignores_example_and_counts_local_checks_without_content(self):
         with self.site("resume") as (page, store, _):
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
             page.goto(origin("resume") + "/ats-checker", wait_until="networkidle")
             page.get_by_role("button", name="检测文字版示例").click()
             page.get_by_text("分数衡量文字提取的可靠性", exact=False).first.wait_for(timeout=25000)
@@ -207,7 +453,7 @@ class EngagementFlows(unittest.TestCase):
 
     def test_json_format_is_separate_from_copy_and_sample(self):
         with self.site("tools") as (page, store, _):
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
             with receipt(page, "entry"):
                 page.goto(origin("tools") + "/json-prettify", wait_until="networkidle")
             field = page.locator("textarea:visible").first
@@ -473,7 +719,7 @@ class EngagementFlows(unittest.TestCase):
         with self.site("tools") as (page, store, entries):
             held = []
             page.route("**/engagement/catalog-*.json", lambda route: held.append(route))
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage', 'yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage', 'yes-v2')")
             page.goto(origin("tools") + "/json-prettify", wait_until="domcontentloaded")
             navigate(page, "tools", "/json-to-csv")
             page.go_back(wait_until="commit")
@@ -499,7 +745,7 @@ class EngagementFlows(unittest.TestCase):
 
                 page.route("**/engagement/catalog-*.json", catalog)
                 page.add_init_script("""
-                    localStorage.setItem('afeiii-anonymous-usage', 'yes');
+                    localStorage.setItem('afeiii-anonymous-usage', 'yes-v2');
                     Object.defineProperty(navigator, 'clipboard', {value: {writeText: async () => {}}});
                 """)
                 page.goto(origin("tools") + "/json-prettify", wait_until="networkidle")
@@ -541,7 +787,7 @@ class EngagementFlows(unittest.TestCase):
         ]:
             with self.subTest(site=site), self.site(site) as (page, _, entries):
                 page.add_init_script("""
-                    localStorage.setItem('afeiii-anonymous-usage', 'yes');
+                    localStorage.setItem('afeiii-anonymous-usage', 'yes-v2');
                     addEventListener('pageshow', event => window.restored = event.persisted);
                 """)
                 page.goto(origin(site) + start, wait_until="networkidle")
@@ -558,7 +804,7 @@ class EngagementFlows(unittest.TestCase):
 
     def test_resume_return_only_records_the_homepage(self):
         with self.site("resume") as (page, store, entries):
-            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage', 'yes')")
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage', 'yes-v2')")
             page.goto(origin("resume") + "/ats-checker", wait_until="networkidle")
             self.assertEqual(entries, [])
             with receipt(page, "entry") as entered:

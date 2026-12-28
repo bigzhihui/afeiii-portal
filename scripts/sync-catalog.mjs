@@ -30,26 +30,37 @@ function toolTranslations(source) {
   return result;
 }
 const aliases = {
+  "extract-pages": ["页面提取", "提取PDF页面", "提取指定页面", "从PDF中提取页面"],
+  "extract-images": ["图片提取", "提取图像", "提取内嵌图片"],
+  "image-to-pdf": ["图片合并成PDF", "图片合并PDF", "合并图片为PDF"],
+  "pdf-extract-pages": ["PDF提取页面", "PDF删除页面"],
+  "page-numbers": ["加页码", "添加页码", "插入页码", "给PDF添加页码"],
   "remove-annotations": ["删除批注", "移除批注", "删除注释"],
   dns: ["DNS查询", "DNS检测"],
-  ssl: ["SSL检测", "SSL检查", "HTTPS证书检测", "HTTPS证书查询", "证书有效期", "证书过期查询"],
+  ssl: ["SSL检测", "SSL检查", "HTTPS证书检测", "HTTPS证书查询", "证书有效期", "证书过期查询", "查证书", "证书过期时间", "SSL证书过期", "网站SSL检测"],
   "add-watermark": ["PDF加水印", "PDF添加水印", "给PDF加水印", "为PDF添加水印", "加水印"],
   "protect-pdf": ["PDF加密", "PDF加密码", "给PDF加密码", "PDF设置密码", "PDF密码保护"],
-  "ocr-pdf": ["OCR", "PDF OCR", "扫描件转文字", "扫描PDF转文字", "扫描件识别文字", "扫描件文字识别", "PDF文字识别"],
+  "ocr-pdf": ["OCR", "PDF OCR", "扫描件转文字", "扫描件转文本", "扫描件转TXT", "扫描PDF转文字", "扫描件识别文字", "扫描件文字识别", "PDF文字识别"],
   image: ["图片压缩", "压缩图片", "照片压缩", "压缩照片", "图片瘦身"],
-  "json-prettify": ["格式化JSON", "JSON格式化", "JSON美化", "整理JSON", "json format"],
+  "json-prettify": ["格式化JSON", "JSON格式化", "JSON美化", "整理JSON", "JSON校验", "校验JSON", "json format"],
   "json-diff": ["JSON对比", "比较JSON", "JSON比较", "比较两份JSON", "json diff"],
   "merge-pdf": ["PDF合并", "合并PDF", "拼接PDF", "多份PDF合成一份"],
   "compress-pdf": ["PDF压缩", "压缩PDF", "缩小PDF", "减小PDF体积", "PDF瘦身"],
   "split-pdf": ["拆分PDF", "PDF拆分", "分割PDF"],
   "pdf-to-jpg": ["PDF转图片", "PDF转JPG", "PDF转照片"],
   "pdf-to-word": ["PDF转DOCX"],
+  "pdf-to-excel": ["PDF转XLSX"],
+  "pdf-to-text": ["PDF转TXT", "PDF转文字", "提取文字", "提取文本", "文字提取", "文本提取"],
+  "extract-tables": ["表格提取"],
   "pdf-to-png": ["PDF转PNG"],
   "jpg-to-pdf": ["图片转PDF", "照片转PDF", "JPG转PDF"],
   "rotate-pdf": ["PDF旋转", "旋转PDF"],
   "text-diff": ["文本对比", "比较文本", "文字比较"],
-  "date-converter": ["时间戳", "时间戳转换", "Unix时间"],
+  "date-converter": ["时间戳", "时间戳转换", "Unix时间", "时间戳转日期", "日期转时间戳"],
   "url-encoder": ["URL编码", "URL解码", "网址编码", "网址解码"],
+  "base64-file-converter": ["图片转Base64", "Base64转图片"],
+  "regex-tester": ["正则测试", "正则表达式测试"],
+  "token-generator": ["密码生成器", "随机密码生成器"],
   "base64-string-converter": ["Base64编码", "Base64解码"],
 };
 const legacyNames = JSON.parse(await read("portal/data/legacy-names.json"));
@@ -129,7 +140,7 @@ if (!brand.includes(`export const supportEmail = "${supportEmail}"`) ||
 add({ id: "resume:ats-checker", site: "resume", category: "career", name: "ATS 简历检查器",
   description: "在浏览器中检查 PDF 文字、阅读顺序与岗位关键词，无需登录。导入编辑器后才保存到账号。",
   url: sites.resume.home + "ats-checker", aliases: ["ATS", "ATS 简历检查", "简历检查器", "简历检测", "ATS 检测", "简历关键词匹配"], kind: "tool" });
-add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: sites.resume.home, aliases: ["简历", "简历模板", "制作简历", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
+add({ id: "resume:editor", site: "resume", category: "career", name: "在线简历制作与 PDF 导出", description: "从模板开始编辑、保存并导出简历；创建和管理简历需要登录账号。", url: sites.resume.home, aliases: ["简历", "简历模板", "制作简历", "在线制作简历", "简历在线制作", "简历生成器", "简历编辑", "简历下载", "简历导出", "CV", "resume"], kind: "account" });
 add({ id: "check:website", site: "check", category: "development", name: "网站综合检测", description: "输入公开网址，检查 DNS、SSL 证书、HTTP、SEO、安全头和网站配置。", url: sites.check.home, aliases: ["网站检测", "域名检测", "证书查询", "SSL检查", "DNS查询", "HTTP响应头", "robots", "robots.txt", "SEO", "HSTS", "CAA", "sitemap", "安全头", "重定向", "邮件配置", "IP查询", "网站性能", "website check"], kind: "shared" });
 
 const checkConfig = JSON.parse(await read("web-check/site-config.json"));
