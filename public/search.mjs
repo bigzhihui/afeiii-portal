@@ -22,13 +22,22 @@ function formatToken(text, target) {
 }
 
 function parseQuery(query) {
-  const raw = query.normalize("NFKC").trim().toLowerCase();
-  const term = normalize(raw);
+  const original = query.normalize("NFKC").trim().toLowerCase();
+  // Only remove task modifiers. Keep format names and the conversion direction intact.
+  const raw = original.replace(/^在线\s*(?=.)/u, "").replace(/(?<=.)工具$/u, "").trim()
+    .replace(/^pdf\s*在线(?=\s*转)/u, "pdf")
+    .replace(/^(合并\s*)?(?:多个|几个|两个|多份|几份|两份)\s*pdf(?:\s*文件)?(?=\s*合并|$)/u, "$1pdf");
+  const exact = normalize(original);
+  let term = normalize(raw) || exact;
+  if (/^(?:(?:jpe?g|png|证件照)压缩|压缩(?:jpe?g|png|证件照))$/u.test(term)) term = "图片压缩";
+  if (term === "unix时间戳") term = "时间戳";
+  if (term === "时间转时间戳") term = "日期转时间戳";
+  if (term === "ip查询") term = "域名ip地址查询";
   const sides = raw.replace(/^(把|将)/u, "").split(/转换?[成为到]?|→|->|\bto\b/u);
   if (sides.length === 2) {
     const to = formatToken(sides[1].replace(/^\s*可编辑(?=\s*(?:word|docx)\b)/u, ""));
     const from = formatToken(sides[0], to);
-    if (from && to) return { term, from, to, direct: from + "转" + to, english: from + "to" + to };
+    if (from && to) return { exact, term, from, to, direct: from + "转" + to, english: from + "to" + to };
   }
   // A size is a goal, not a promised output. Send photo limits to the worked example.
   const sizeGoal = raw.replace(/\s+/g, "")
@@ -37,13 +46,37 @@ function parseQuery(query) {
   const action = term.includes("pdf") ? term.replace(/从?pdf(?:文件|文档)?(?:中的|中(?=提取))?/u, "") : "";
   const words = raw.replace(/([a-z0-9])(\p{Script=Han})|(\p{Script=Han})([a-z0-9])/gu, "$1$3 $2$4")
     .split(/\s+/).map(normalize).filter(Boolean);
-  return { term, action, words, sizeGoal };
+  return { exact, term, action, words, sizeGoal };
 }
 
-// Match direction-aware names just as ranking does. Partial descriptions do not identify a tool.
-export function matchesToolTerm(terms, query) {
-  const { term, direct, english } = parseQuery(query);
-  return terms.has(term) || (direct !== undefined && (terms.has(direct) || terms.has(english)));
+// Use the confirmed result before keyword guesses. Only these fixed labels leave the browser.
+const topics = new Map([
+  ["convert:image", "image"], ["convert:audio", "audio"], ["convert:video", "video"], ["convert:document", "document"],
+  ["guide:resume-create-export", "resume"], ["guide:website-check-report", "check"],
+  ["guide:excel-csv-encoding", "document"], ["guide:json-formatting", "code"],
+  ["guide:mp4-no-sound", "video"], ["guide:image-format-conversion", "image"],
+  ["guide:image-under-200kb", "image"], ["guide:word-pdf-layout", "document"],
+  ["guide:merge-compress-pdf", "pdf"], ["guide:pdf-text-ocr", "pdf"],
+  ["tools:svg-placeholder-generator", "image"], ["tools:camera-recorder", "video"],
+  ["tools:base64-file-converter", "image"], ["tools:json-to-csv", "document"],
+  ["tools:markdown-to-html", "document"],
+]);
+export function searchCategory(input, first) {
+  if (first) {
+    if (topics.has(first.id)) return topics.get(first.id);
+    if (first.site === "tools") return first.category === "documents" ? "pdf" : "code";
+    if (["check", "pdf", "resume"].includes(first.site)) return first.site;
+  }
+  const query = normalize(input);
+  if (/pdf|ocr|扫描件/.test(query)) return "pdf";
+  if (/图片|照片|图像|png|jpe?g|webp|heic|gif|avif/.test(query)) return "image";
+  if (/音频|音乐|mp3|wav|flac|aac/.test(query)) return "audio";
+  if (/视频|mp4|webm|mkv|mov格式/.test(query)) return "video";
+  if (/简历|求职|resume|ats/.test(query)) return "resume";
+  if (/网站|证书|域名|检测|ssl|ip查询|dns|http|hsts/.test(query)) return "check";
+  if (/文档|表格|word|excel|docx|csv|markdown/.test(query)) return "document";
+  if (/uuid|jwt|json|编码|时间戳|代码|正则|base64|yaml|xml|sql/.test(query)) return "code";
+  return "other";
 }
 
 function supportsPair(entry, from, to) {
@@ -57,7 +90,7 @@ function supportsPair(entry, from, to) {
   return entry.inputs.includes(source) && entry.outputs.includes(target);
 }
 
-function rank(entry, { term, from, to, direct, english, action, words, sizeGoal }) {
+function rank(entry, { exact, term, from, to, direct, english, action, words, sizeGoal }) {
   if (!term) return 1;
   if (sizeGoal) {
     if (sizeGoal[1].endsWith("pdf")) return entry.id === "pdf:compress-pdf" ? 95 : 0;
@@ -65,6 +98,7 @@ function rank(entry, { term, from, to, direct, english, action, words, sizeGoal 
   }
   if (from && entry.site === "convert") return supportsPair(entry, from, to) ? 95 : 0;
   const name = normalize(entry.name);
+  if (name === exact) return 101;
   if (name === term) return 100;
   const aliases = entry.aliases.map(normalize).filter(Boolean);
   // Some developer tools share aliases with dedicated PDF tools. Resolve the tie
@@ -79,7 +113,7 @@ function rank(entry, { term, from, to, direct, english, action, words, sizeGoal 
   if (pdfAction && name.replace("pdf", "") === action) return 100;
 
   let value = 0;
-  if (aliases.includes(term)) value = aliasScore;
+  if (aliases.includes(exact) || aliases.includes(term)) value = aliasScore;
   else if (pdfAction && aliases.some(alias => alias.replace("pdf", "") === action)) value = 85;
   else if (name.includes(term)) value = 70;
   else if (term.length >= 4 && aliases.some(a => a.includes(term))) value = 60;

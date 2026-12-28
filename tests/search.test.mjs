@@ -2,11 +2,43 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { guides } from "../scripts/guides.mjs";
-import { search, normalize } from "../public/search.mjs";
+import { search, normalize, searchCategory } from "../public/search.mjs";
 import { validateCatalog, renderCatalog } from "../scripts/catalog.mjs";
 
 const catalog = JSON.parse(await readFile(new URL("../data/tool-catalog.json", import.meta.url), "utf8"));
 const entries = catalog.entries;
+test("common task modifiers keep direction, meaning and active filters", () => {
+  for (const [id, terms] of Object.entries({
+    "pdf:merge-pdf": ["合并多个 PDF", "合并两个PDF", "在线合并几个 PDF 文件", "多个 PDF 合并工具"],
+    "pdf:compress-pdf": ["PDF压缩工具", "在线 PDF 压缩"],
+    "pdf:pdf-to-word": ["在线 PDF 转 Word", "PDF 在线转 Word 工具"],
+    "tools:json-prettify": ["JSON 格式化工具", "在线格式化 JSON"],
+    "convert:image": ["JPG 压缩", "压缩 JPEG", "PNG压缩工具", "证件照压缩"],
+    "tools:date-converter": ["Unix 时间戳", "时间转时间戳"],
+    "check:get-ip": ["IP 查询"],
+  })) for (const query of terms) assert.equal(search(entries, query)[0]?.id, id, query);
+  for (const q of ["在线 Word 转 PDF 工具", "在线轮廓转字体", "在线 JPG 转 JPG", "合并多个 XYZ 文件"])
+    assert.deepEqual(search(entries, q), [], q);
+  assert.deepEqual(search(entries, "在线合并多个 PDF", { site: "convert" }), []);
+  assert.equal(search(entries, "在线简历制作与 PDF 导出")[0].id, "resume:editor");
+  for (const e of entries) {
+    assert.equal(search(entries, e.name)[0]?.id, e.id, e.name);
+    for (const alias of e.aliases) assert.ok(search(entries, alias).includes(e), alias);
+  }
+});
+
+test("matched tools determine anonymous categories, unknown searches use keywords", () => {
+  for (const [category, queries] of Object.entries({
+    resume: ["在线简历制作与 PDF 导出", "简历模板"],
+    code: ["UUID 生成器", "JWT解析", "键盘按键检测与键码查询", "HTTP 状态码查询", "二维码生成器"],
+    check: ["IP查询", "网页 Cookie 属性检查", "SSL检测"],
+    image: ["JPG压缩", "图片压缩到200KB"], audio: ["wav转mp3"], video: ["视频格式转换"],
+    document: ["DOCX转Markdown"], pdf: ["合并多个PDF", "字体转换为轮廓", "提取文字", "在线Word转PDF"],
+    other: ["轮廓转字体"],
+  })) for (const query of queries) assert.equal(searchCategory(query, search(entries, query)[0]), category, query);
+  for (const e of entries) assert.notEqual(searchCategory(e.name, e), "other", e.id);
+});
+
 test("PDF search explains destructive changes and the required JSON source", () => {
   for (const term of ["删除批注", "移除注释"]) {
     const [result] = search(entries, term);

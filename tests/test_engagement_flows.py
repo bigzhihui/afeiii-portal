@@ -154,6 +154,26 @@ class EngagementFlows(unittest.TestCase):
             self.assertEqual({r["phase"]: r["total"] for r in store.report()["counts"]},
                              {"entry": 1, "search_hit_image": 1, "search_open_image": 1, "search_empty_pdf": 1})
 
+    def test_matched_category_is_stable_and_never_sends_query(self):
+        with self.site("") as (page, store, _):
+            page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
+            with receipt(page, "entry"):
+                page.goto(origin("") + "/")
+            page.evaluate("window.addEventListener('click', e => e.preventDefault())")
+            field = page.locator("#tool-search")
+            for query, category in [("在线简历制作与 PDF 导出", "resume"), ("键盘按键检测与键码查询", "code"),
+                                    ("合并多个 PDF", "pdf"), ("JPG 压缩", "image"), ("IP 查询", "check")]:
+                field.fill(query)
+                for action in ["hit", "open"]:
+                    with page.expect_response(lambda r: r.url.endswith("/v1/events") and r.request.method == "POST") as sent:
+                        if action == "hit":
+                            field.press("Enter")
+                        else:
+                            page.locator(".tool-link:focus").click()
+                    data = sent.value.request.post_data_json
+                    self.assertEqual(set(data), {"id", "site", "tool", "phase"})
+                    self.assertEqual(data["phase"], f"search_{action}_{category}", query)
+
     def test_search_filters_do_not_restart_a_confirmed_query(self):
         with self.site("") as (page, store, _):
             page.add_init_script("localStorage.setItem('afeiii-anonymous-usage','yes-v2')")
