@@ -54,7 +54,23 @@ def public_pages(site):
     return [urlsplit(e.text).path or "/" for e in ET.parse(file).iterfind(".//{*}loc")]
 
 
+def audit_html_cache(site):
+    if site not in ("", "convert", "check", "resume"):
+        return
+    template = ROOT / Path(BUILDS[site]).parts[0] / "deploy/Caddyfile"
+    # Check the main virtual host, not www, comments or an unrelated route.
+    host = template.read_text("utf8").split("\n}", 1)[0]
+    rule = re.compile(
+        r"^( +)header\s*\{\s*"
+        r'\+Cache-Control\s+"no-transform"\s*'
+        r"match\s*\{\s*header\s+Content-Type\s+text/html\*\s*\}\s*\}", re.M)
+    match = rule.search(host)
+    assert match and host.count("no-transform") == 1, (template, "expected one HTML-only no-transform append")
+    assert match[1] == re.search(r"^( +)encode ", host, re.M)[1], (template, "expected site-wide header")
+
+
 def audit_pages(site):
+    audit_html_cache(site)
     paths = public_pages(site)
     checked_assets = set()
     labels = json.loads(asset(site, "/engagement/catalog.json").read_text("utf8"))[site or "portal"]

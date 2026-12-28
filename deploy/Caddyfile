@@ -5,6 +5,12 @@ afeiii.com {
   root * /opt/apps/afeiii-portal/current
   encode zstd gzip
   header {
+    +Cache-Control "no-transform"
+    match {
+      header Content-Type text/html*
+    }
+  }
+  header {
     Strict-Transport-Security "max-age=2592000"
     X-Content-Type-Options "nosniff"
     X-Frame-Options "DENY"
